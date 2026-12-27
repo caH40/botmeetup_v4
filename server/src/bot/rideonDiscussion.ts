@@ -136,6 +136,7 @@ async function createWeatherMessage(args: {
   });
   const message = await bot.telegram.sendMessage(args.discussionChatId, text, {
     parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
     reply_parameters: { message_id: args.discussionMessageId },
   });
 
