@@ -28,6 +28,7 @@ import {
 import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
+import { describeTelegramError } from '../utils/telegramError.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -74,7 +75,7 @@ function matchValue(ctx: Context): string | undefined {
 }
 
 function logError(prefix: string, error: unknown): void {
-  console.error(prefix, error instanceof Error ? error.name : 'unknown');
+  console.error(prefix, describeTelegramError(error));
 }
 
 function isMessageNotModified(error: unknown): boolean {

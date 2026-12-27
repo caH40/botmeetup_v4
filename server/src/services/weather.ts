@@ -436,7 +436,7 @@ export async function getWeatherForDate(args: {
   const updated = await WeatherForecastModel.findOneAndUpdate(
     { placeId: args.place._id, date: targetDate },
     { $set: { ...normalized, placeId: args.place._id } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   ).lean<WeatherForecastLean>();
 
   return updated;

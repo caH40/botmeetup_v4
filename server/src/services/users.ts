@@ -19,7 +19,7 @@ export async function upsertTelegramUser(user: TelegramUserInput) {
         languageCode: user.language_code ?? null,
       },
     },
-    { upsert: true, new: true }
+  { upsert: true, returnDocument: 'after' }
   ).lean();
 }
 

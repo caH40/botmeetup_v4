@@ -245,7 +245,7 @@ miniAppRouter.patch('/settings/community/:id', async (req, res) => {
   const updated = await CommunityModel.findOneAndUpdate(
     { _id: communityId, ownerTelegramId: user.id },
     { $set: update },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   if (!updated) {
@@ -339,7 +339,7 @@ miniAppRouter.put('/settings/community/:id/keys', async (req, res) => {
   const updated = await CommunityModel.findOneAndUpdate(
     { _id: communityId, ownerTelegramId: user.id },
     { $set: update },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean();
 
   if (!updated) {

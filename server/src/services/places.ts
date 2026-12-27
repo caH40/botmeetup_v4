@@ -27,7 +27,7 @@ export async function upsertPlace(input: UpsertPlaceInput) {
         createdByTelegramId: input.createdByTelegramId,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   ).lean();
 
   if (!place) {

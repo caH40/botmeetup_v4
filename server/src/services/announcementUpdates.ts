@@ -4,6 +4,7 @@ import { CommunityModel } from '../models/Community.js';
 import type { Types } from 'mongoose';
 
 import { AnnouncementModel } from '../models/Announcement.js';
+import { withTelegramRetry } from '../utils/telegramError.js';
 import { getAnnouncementCaption, type AnnouncementLean } from './announcementViews.js';
 
 type CommunityLean = Community & { _id: Types.ObjectId };
@@ -29,12 +30,14 @@ export async function updateAnnouncementChannelCaption(
   const caption = await getAnnouncementCaption(announcement);
 
   try {
-    await bot.telegram.editMessageCaption(
-      community.channelId,
-      announcement.channelMessageId,
-      undefined,
-      caption,
-      { parse_mode: 'HTML' }
+    await withTelegramRetry(() =>
+      bot.telegram.editMessageCaption(
+        community.channelId,
+        announcement.channelMessageId,
+        undefined,
+        caption,
+        { parse_mode: 'HTML' }
+      )
     );
   } catch (error) {
     const description = (

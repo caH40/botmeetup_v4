@@ -7,6 +7,7 @@ import { PlaceModel, type Place } from '../models/Place.js';
 import type { AnnouncementLean } from './announcementViews.js';
 import { updateAnnouncementChannelCaption } from './announcementUpdates.js';
 import { getCommunityKeys } from './communityKeys.js';
+import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
 import {
   buildWeatherSnapshot,
   getWeatherForDate,
@@ -22,7 +23,7 @@ const CAPTION_INTERVAL_MS = 60_000;
 const WEATHER_INTERVAL_MS = 10 * 60_000;
 
 function logError(prefix: string, error: unknown): void {
-  console.error(prefix, error instanceof Error ? error.name : 'unknown');
+  console.error(prefix, describeTelegramError(error));
 }
 
 function isMessageNotModified(error: unknown): boolean {
@@ -152,11 +153,10 @@ async function updateWeatherMessages(): Promise<void> {
         );
       }
 
-      if (
-        !community.discussionChatId ||
-        !announcement.weatherMessageId ||
-        !changed
-      ) {
+      const discussionChatId = community.discussionChatId;
+      const weatherMessageId = announcement.weatherMessageId;
+
+      if (!discussionChatId || !weatherMessageId || !changed) {
         continue;
       }
 
@@ -168,12 +168,14 @@ async function updateWeatherMessages(): Promise<void> {
       });
 
       try {
-        await bot.telegram.editMessageText(
-          community.discussionChatId,
-          announcement.weatherMessageId,
-          undefined,
-          text,
-          { parse_mode: 'HTML' }
+        await withTelegramRetry(() =>
+          bot.telegram.editMessageText(
+            discussionChatId,
+            weatherMessageId,
+            undefined,
+            text,
+            { parse_mode: 'HTML' }
+          )
         );
       } catch (error) {
         if (!isMessageNotModified(error)) {

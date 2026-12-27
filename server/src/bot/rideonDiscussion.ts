@@ -16,6 +16,7 @@ import {
   pollVoterDisplayName,
   resolvePollVoter,
 } from '../utils/pollVoter.js';
+import { describeTelegramError } from '../utils/telegramError.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -34,7 +35,7 @@ type ChannelForwardMessage = {
 };
 
 function logError(prefix: string, error: unknown): void {
-  console.error(prefix, error instanceof Error ? error.name : 'unknown');
+  console.error(prefix, describeTelegramError(error));
 }
 
 function getAutomaticChannelForward(
@@ -188,7 +189,7 @@ async function handleAutomaticForward(ctx: {
       status: 'published',
     },
     { $set: { discussionMessageId: message.message_id } },
-    { new: true }
+    { returnDocument: 'after' }
   ).lean<AnnouncementLean>();
 
   if (!claimed || typeof chat.id !== 'number') {
