@@ -43,6 +43,15 @@ export const ru = {
       speedTitle: 'Средняя скорость',
       picturePrompt: 'Отправьте картинку для объявления.',
       descriptionPrompt: 'Введите описание заезда.',
+      descriptionCurrentLabel: 'Текущее описание:',
+      descriptionExistingHint:
+        'Отправьте новый текст описания или нажмите «Оставить текущее».',
+      descriptionCopyHint:
+        'Чтобы не набирать заново, скопируйте текущее описание кнопкой ниже.',
+      descriptionCopyTooLong:
+        'Описание длиннее 256 символов — скопируйте его из блока выше вручную.',
+      copyDescriptionButton: 'Скопировать описание',
+      leaveDescriptionButton: 'Оставить текущее',
       back: 'Назад',
       buttonDate: 'Дата заезда',
       buttonTime: 'Время старта',

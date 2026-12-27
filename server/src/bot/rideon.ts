@@ -27,12 +27,14 @@ import {
 } from '../services/weather.js';
 import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
 import { buildPublicUrl } from '../utils/url.js';
+import { escapeHtml } from '../utils/html.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
 const t = dictionary.bot.rideon;
 const MAX_DESCRIPTION_LENGTH = 500;
 const MAX_CAPTION_LENGTH = 1024;
+const MAX_COPY_TEXT_LENGTH = 256;
 
 type DraftLean = Draft & { _id: Types.ObjectId };
 type CommunityLean = Community & { _id: Types.ObjectId };
@@ -208,13 +210,19 @@ async function editOrSendMenuMessage(
   ctx: Context,
   draft: DraftLean,
   text: string,
-  keyboard: InlineKeyboardMarkup
+  keyboard: InlineKeyboardMarkup,
+  options: { parseMode?: 'HTML' } = {}
 ): Promise<void> {
   const chatId = chatIdOf(ctx);
 
   if (!chatId) {
     return;
   }
+
+  const extra = {
+    reply_markup: keyboard,
+    ...(options.parseMode === 'HTML' ? { parse_mode: 'HTML' as const } : {}),
+  };
 
   if (draft.menuMessageId) {
     try {
@@ -223,7 +231,7 @@ async function editOrSendMenuMessage(
         draft.menuMessageId,
         undefined,
         text,
-        { reply_markup: keyboard }
+        extra
       );
       return;
     } catch (error) {
@@ -235,9 +243,7 @@ async function editOrSendMenuMessage(
     }
   }
 
-  const sent = await ctx.telegram.sendMessage(chatId, text, {
-    reply_markup: keyboard,
-  });
+  const sent = await ctx.telegram.sendMessage(chatId, text, extra);
 
   draft.menuMessageId = sent.message_id;
   await saveDraftFields(draft._id, { menuMessageId: sent.message_id });
@@ -265,12 +271,41 @@ async function showMenu(ctx: Context, draft: DraftLean): Promise<void> {
   await editOrSendMenuMessage(ctx, draft, title, buildMenuKeyboard(draft));
 }
 
-async function showPrompt(ctx: Context, draft: DraftLean, text: string): Promise<void> {
+async function showPrompt(
+  ctx: Context,
+  draft: DraftLean,
+  text: string,
+  options: { parseMode?: 'HTML'; keyboard?: InlineKeyboardMarkup } = {}
+): Promise<void> {
   await clearPreviewMessage(ctx, draft);
 
-  await editOrSendMenuMessage(ctx, draft, text, {
+  const keyboard: InlineKeyboardMarkup = options.keyboard ?? {
     inline_keyboard: [[{ text: t.back, callback_data: CB.back }]],
+  };
+
+  await editOrSendMenuMessage(ctx, draft, text, keyboard, {
+    parseMode: options.parseMode,
   });
+}
+
+function buildDescriptionEditKeyboard(description: string): InlineKeyboardMarkup {
+  const keyboard = {
+    inline_keyboard: [
+      ...(description.length <= MAX_COPY_TEXT_LENGTH
+        ? [
+            [
+              {
+                text: t.copyDescriptionButton,
+                copy_text: { text: description },
+              },
+            ],
+          ]
+        : []),
+      [{ text: t.leaveDescriptionButton, callback_data: CB.back }],
+    ],
+  };
+
+  return keyboard as unknown as InlineKeyboardMarkup;
 }
 
 async function showOptions(
@@ -742,7 +777,27 @@ async function handleDescriptionPrompt(ctx: Context): Promise<string | null> {
 
   await saveDraftFields(found.draft._id, { step: 'description' });
   found.draft.step = 'description';
-  await showPrompt(ctx, found.draft, t.descriptionPrompt);
+
+  const existingDescription = found.draft.description?.trim();
+
+  if (existingDescription) {
+    const hint =
+      existingDescription.length > MAX_COPY_TEXT_LENGTH
+        ? `\n\n${t.descriptionCopyTooLong}`
+        : `\n\n${t.descriptionCopyHint}`;
+
+    await showPrompt(
+      ctx,
+      found.draft,
+      `${t.descriptionCurrentLabel}\n<pre>${escapeHtml(existingDescription)}</pre>\n\n${t.descriptionExistingHint}${hint}`,
+      {
+        parseMode: 'HTML',
+        keyboard: buildDescriptionEditKeyboard(existingDescription),
+      }
+    );
+  } else {
+    await showPrompt(ctx, found.draft, t.descriptionPrompt);
+  }
 
   return null;
 }
