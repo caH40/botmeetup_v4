@@ -1138,6 +1138,7 @@ export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
     await saveDraftFields(draft._id, { description: text, step: null });
     draft.description = text;
     draft.step = null;
+    await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
     await showMenu(ctx, draft);
     return true;
   }
@@ -1158,6 +1159,7 @@ export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
   await saveDraftFields(draft._id, { photoFileId, step: null });
   draft.photoFileId = photoFileId;
   draft.step = null;
+  await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
   await showMenu(ctx, draft);
   return true;
 }

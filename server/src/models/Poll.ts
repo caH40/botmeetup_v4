@@ -2,9 +2,11 @@ import { Schema, model, type InferSchemaType } from 'mongoose';
 
 const voteSchema = new Schema(
   {
-    telegramUserId: { type: Number, required: true },
+    telegramUserId: { type: Number, default: null },
     username: { type: String, default: null },
     firstName: { type: String, default: null },
+    voterChatId: { type: Number, default: null },
+    voterChatTitle: { type: String, default: null },
     optionIds: { type: [Number], default: [] },
   },
   { _id: false }

@@ -12,6 +12,10 @@ import { updateAnnouncementChannelCaption } from '../services/announcementUpdate
 import { getCommunityKeys } from '../services/communityKeys.js';
 import type { WeatherForCaption } from '../services/announcementCaption.js';
 import { buildWeatherMessageText } from '../services/weatherMessage.js';
+import {
+  pollVoterDisplayName,
+  resolvePollVoter,
+} from '../utils/pollVoter.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -218,7 +222,13 @@ async function handleAutomaticForward(ctx: {
 async function handlePollAnswer(ctx: Context): Promise<void> {
   const answer = ctx.pollAnswer;
 
-  if (!answer || !answer.user) {
+  if (!answer) {
+    return;
+  }
+
+  const voter = resolvePollVoter(answer);
+
+  if (!voter) {
     return;
   }
 
@@ -245,7 +255,7 @@ async function handlePollAnswer(ctx: Context): Promise<void> {
   }
 
   if (announcement.startAt.getTime() <= Date.now()) {
-    const name = answer.user.first_name?.trim() || t.participantFallback;
+    const name = pollVoterDisplayName(voter, t.participantFallback);
 
     await bot.telegram
       .sendMessage(community.discussionChatId, t.lateVote(name), {
@@ -257,25 +267,47 @@ async function handlePollAnswer(ctx: Context): Promise<void> {
     return;
   }
 
-  await PollModel.updateOne(
-    { _id: poll._id },
-    { $pull: { votes: { telegramUserId: answer.user.id } } }
-  );
-
-  if (answer.option_ids.length) {
+  if (voter.kind === 'chat') {
     await PollModel.updateOne(
       { _id: poll._id },
-      {
-        $push: {
-          votes: {
-            telegramUserId: answer.user.id,
-            username: answer.user.username ?? null,
-            firstName: answer.user.first_name ?? null,
-            optionIds: [...answer.option_ids],
-          },
-        },
-      }
+      { $pull: { votes: { voterChatId: voter.chatId } } }
     );
+
+    if (answer.option_ids.length) {
+      await PollModel.updateOne(
+        { _id: poll._id },
+        {
+          $push: {
+            votes: {
+              voterChatId: voter.chatId,
+              voterChatTitle: voter.title,
+              optionIds: [...answer.option_ids],
+            },
+          },
+        }
+      );
+    }
+  } else {
+    await PollModel.updateOne(
+      { _id: poll._id },
+      { $pull: { votes: { telegramUserId: voter.userId } } }
+    );
+
+    if (answer.option_ids.length) {
+      await PollModel.updateOne(
+        { _id: poll._id },
+        {
+          $push: {
+            votes: {
+              telegramUserId: voter.userId,
+              username: voter.username,
+              firstName: voter.firstName,
+              optionIds: [...answer.option_ids],
+            },
+          },
+        }
+      );
+    }
   }
 
   try {
