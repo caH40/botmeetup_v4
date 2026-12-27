@@ -1,0 +1,197 @@
+import { getInitData } from '../utils/telegram';
+
+export type Coords = { lat: number; lon: number };
+export type City = { name: string; lat: number; lon: number };
+export type Entity = 'start' | 'weather';
+
+export type Place = {
+  id?: string;
+  name: string;
+  description: string | null;
+  text: string | null;
+  coords: Coords;
+};
+
+export type CityResult = {
+  name: string;
+  description: string | null;
+  text: string;
+  coords: Coords;
+  timezone: string | null;
+};
+
+export type CommunityKeys = {
+  yandexMapsApiKey: boolean;
+  yandexGeocoderApiKey: boolean;
+  openWeatherApiKey: boolean;
+};
+
+export type CommunitySettings = {
+  id: string;
+  title: string;
+  channelUsername: string | null;
+  city: City | null;
+  timezone: string | null;
+  keys: CommunityKeys;
+  effectiveKeys: CommunityKeys;
+  keysUpdatedAt: string | null;
+  fallback: {
+    active: boolean;
+    daysLeft: number;
+    expiresAt: string;
+  };
+  canCreateAnnouncement: boolean;
+  canUseWeather: boolean;
+};
+
+export type MapSession = {
+  draftId: string;
+  entity: Entity;
+  community: {
+    id: string;
+    title: string;
+    city: City;
+    timezone: string;
+  };
+  yandexMapsApiKey: string;
+  selected: Place | null;
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `tma ${getInitData()}`);
+
+  if (init?.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(path, { ...init, headers });
+  const text = await response.text();
+  let data: unknown = null;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      typeof data === 'object' &&
+      data !== null &&
+      'message' in data &&
+      typeof data.message === 'string'
+        ? data.message
+        : 'Ошибка запроса';
+
+    throw new ApiError(response.status, message);
+  }
+
+  return data as T;
+}
+
+export async function getMapSession(
+  draftId: string,
+  entity: Entity
+): Promise<MapSession> {
+  const query = new URLSearchParams({ draftId, entity });
+
+  return request<MapSession>(`/api/mini-app/map/session?${query.toString()}`);
+}
+
+export async function reverseGeocodePlace(
+  draftId: string,
+  coords: Coords
+): Promise<Place> {
+  const data = await request<{ place: Place }>('/api/mini-app/geocode/reverse', {
+    method: 'POST',
+    body: JSON.stringify({ draftId, ...coords }),
+  });
+
+  return data.place;
+}
+
+export async function saveDraftPlace(
+  draftId: string,
+  entity: Entity,
+  coords: Coords
+): Promise<Place> {
+  const data = await request<{ place: Place }>('/api/mini-app/draft/place', {
+    method: 'POST',
+    body: JSON.stringify({ draftId, entity, ...coords }),
+  });
+
+  return data.place;
+}
+
+export async function getOwnedCommunities(): Promise<CommunitySettings[]> {
+  const data = await request<{ communities: CommunitySettings[] }>(
+    '/api/mini-app/settings/communities'
+  );
+
+  return data.communities;
+}
+
+export async function getCommunitySettings(
+  communityId: string
+): Promise<CommunitySettings> {
+  const data = await request<{ community: CommunitySettings }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}`
+  );
+
+  return data.community;
+}
+
+export async function updateCommunityBasic(
+  communityId: string,
+  payload: { city?: City; timezone?: string }
+): Promise<CommunitySettings> {
+  const data = await request<{ community: CommunitySettings }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return data.community;
+}
+
+export async function updateCommunityKeys(
+  communityId: string,
+  payload: Partial<Record<keyof CommunityKeys, string>>
+): Promise<CommunitySettings> {
+  const data = await request<{ community: CommunitySettings }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/keys`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return data.community;
+}
+
+export async function searchCities(
+  query: string,
+  communityId: string
+): Promise<CityResult[]> {
+  const searchParams = new URLSearchParams({ q: query, communityId });
+  const data = await request<{ results: CityResult[] }>(
+    `/api/mini-app/cities?${searchParams.toString()}`
+  );
+
+  return data.results;
+}

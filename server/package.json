@@ -1,0 +1,41 @@
+{
+  "name": "meetup-server",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "axios": "^1.23.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "https-proxy-agent": "^9.1.1",
+    "luxon": "^3.7.2",
+    "mongoose": "^9.13.6",
+    "telegraf": "^4.16.3",
+    "tz-lookup": "^6.1.25",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/express": "^5.0.6",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^26.6.12",
+    "@types/tz-lookup": "^6.1.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

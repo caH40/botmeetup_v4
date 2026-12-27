@@ -1,0 +1,1189 @@
+import { Types } from 'mongoose';
+import type { Context } from 'telegraf';
+import type { InlineKeyboardMarkup } from 'telegraf/types';
+
+import {
+  DISTANCE_OPTIONS,
+  DRAFT_TTL_HOURS,
+  SPEED_OPTIONS,
+} from '../config/constants.js';
+import { env } from '../config/env.js';
+import { getDictionary } from '../i18n/index.js';
+import { AnnouncementModel } from '../models/Announcement.js';
+import { CommunityModel, type Community } from '../models/Community.js';
+import { DraftModel, type Draft } from '../models/Draft.js';
+import { PlaceModel, type Place } from '../models/Place.js';
+import { UserModel } from '../models/User.js';
+import { buildAnnouncementCaption } from '../services/announcementCaption.js';
+import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
+import { checkChannelMembership } from '../services/communityAccess.js';
+import { getCommunityKeys } from '../services/communityKeys.js';
+import { setPendingAction, upsertTelegramUser } from '../services/users.js';
+import {
+  buildWeatherSnapshot,
+  getWeatherForDate,
+  weatherForecastToCaption,
+  type WeatherForecastLean,
+} from '../services/weather.js';
+import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
+import { buildPublicUrl } from '../utils/url.js';
+import { bot } from './instance.js';
+
+const dictionary = getDictionary();
+const t = dictionary.bot.rideon;
+const MAX_DESCRIPTION_LENGTH = 500;
+const MAX_CAPTION_LENGTH = 1024;
+
+type DraftLean = Draft & { _id: Types.ObjectId };
+type CommunityLean = Community & { _id: Types.ObjectId };
+type ReadyCommunity = CommunityLean & { timezone: string };
+type PlaceLean = Place & { _id: Types.ObjectId };
+
+type CallbackHandler = () => Promise<string | null | void>;
+
+const CB = {
+  communityPrefix: 'ride_community:',
+  date: 'ride_date',
+  time: 'ride_time',
+  distance: 'ride_distance',
+  speed: 'ride_speed',
+  picture: 'ride_picture',
+  description: 'ride_description',
+  summary: 'ride_summary',
+  back: 'ride_back',
+  previewEdit: 'ride_preview_edit',
+  publish: 'ride_publish',
+  setDatePrefix: 'ride_setdate:',
+  setTimePrefix: 'ride_settime:',
+  setDistancePrefix: 'ride_setdistance:',
+  setSpeedPrefix: 'ride_setspeed:',
+} as const;
+
+function chatIdOf(ctx: Context): number | null {
+  return ctx.chat?.id ?? ctx.from?.id ?? null;
+}
+
+function callbackMessageId(ctx: Context): number | null {
+  return ctx.callbackQuery?.message?.message_id ?? null;
+}
+
+function matchValue(ctx: Context): string | undefined {
+  return (ctx as Context & { match?: RegExpExecArray | null }).match?.[1];
+}
+
+function logError(prefix: string, error: unknown): void {
+  console.error(prefix, error instanceof Error ? error.name : 'unknown');
+}
+
+function isMessageNotModified(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const description = (
+    error as Error & { response?: { description?: string } }
+  ).response?.description;
+
+  return (description ?? error.message).toLowerCase().includes('message is not modified');
+}
+
+async function deleteMessageSafe(
+  ctx: Context,
+  chatId: number,
+  messageId: number | null | undefined
+): Promise<void> {
+  if (!messageId) {
+    return;
+  }
+
+  try {
+    await ctx.telegram.deleteMessage(chatId, messageId);
+  } catch {
+    // Сообщение могло быть уже удалено или недоступно.
+  }
+}
+
+async function saveDraftFields(
+  draftId: Types.ObjectId,
+  fields: Partial<Draft>
+): Promise<void> {
+  await DraftModel.updateOne(
+    { _id: draftId },
+    {
+      $set: {
+        ...fields,
+        expiresAt: new Date(Date.now() + DRAFT_TTL_HOURS * 3_600_000),
+      },
+    }
+  );
+}
+
+async function getDraftForUser(userId: number): Promise<DraftLean | null> {
+  const draft = await DraftModel.findOne({ telegramUserId: userId }).lean<DraftLean>();
+
+  if (!draft) {
+    return null;
+  }
+
+  if (draft.expiresAt.getTime() <= Date.now()) {
+    await DraftModel.deleteOne({ _id: draft._id });
+    return null;
+  }
+
+  return draft;
+}
+
+async function getCommunity(id: Types.ObjectId): Promise<ReadyCommunity | null> {
+  const community = await CommunityModel.findOne({
+    _id: id,
+    isActive: true,
+  }).lean<CommunityLean>();
+
+  if (!community || !community.timezone) {
+    return null;
+  }
+
+  return community as ReadyCommunity;
+}
+
+function withCheck(label: string, filled: boolean): string {
+  return filled ? `${label} ✔️` : label;
+}
+
+function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
+  const draftId = String(draft._id);
+
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: withCheck(t.buttonDate, Boolean(draft.date)),
+          callback_data: CB.date,
+        },
+        {
+          text: withCheck(t.buttonTime, Boolean(draft.time)),
+          callback_data: CB.time,
+        },
+      ],
+      [
+        {
+          text: withCheck(t.buttonStartPlace, Boolean(draft.startPlaceId)),
+          web_app: {
+            url: buildPublicUrl('/mini-app/', { draft: draftId, entity: 'start' }),
+          },
+        },
+        {
+          text: withCheck(t.buttonWeatherPlace, Boolean(draft.weatherPlaceId)),
+          web_app: {
+            url: buildPublicUrl('/mini-app/', { draft: draftId, entity: 'weather' }),
+          },
+        },
+      ],
+      [
+        {
+          text: withCheck(t.buttonDistance, Boolean(draft.distance)),
+          callback_data: CB.distance,
+        },
+        {
+          text: withCheck(t.buttonSpeed, Boolean(draft.speed)),
+          callback_data: CB.speed,
+        },
+      ],
+      [
+        {
+          text: withCheck(t.buttonPicture, Boolean(draft.photoFileId)),
+          callback_data: CB.picture,
+        },
+        {
+          text: withCheck(t.buttonDescription, Boolean(draft.description)),
+          callback_data: CB.description,
+        },
+      ],
+      [{ text: t.buttonSummary, callback_data: CB.summary }],
+    ],
+  };
+}
+
+async function editOrSendMenuMessage(
+  ctx: Context,
+  draft: DraftLean,
+  text: string,
+  keyboard: InlineKeyboardMarkup
+): Promise<void> {
+  const chatId = chatIdOf(ctx);
+
+  if (!chatId) {
+    return;
+  }
+
+  if (draft.menuMessageId) {
+    try {
+      await ctx.telegram.editMessageText(
+        chatId,
+        draft.menuMessageId,
+        undefined,
+        text,
+        { reply_markup: keyboard }
+      );
+      return;
+    } catch (error) {
+      if (isMessageNotModified(error)) {
+        return;
+      }
+
+      logError('Не удалось изменить меню /rideon:', error);
+    }
+  }
+
+  const sent = await ctx.telegram.sendMessage(chatId, text, {
+    reply_markup: keyboard,
+  });
+
+  draft.menuMessageId = sent.message_id;
+  await saveDraftFields(draft._id, { menuMessageId: sent.message_id });
+}
+
+async function clearPreviewMessage(ctx: Context, draft: DraftLean): Promise<void> {
+  if (!draft.previewMessageId) {
+    return;
+  }
+
+  const chatId = chatIdOf(ctx);
+
+  if (chatId) {
+    await deleteMessageSafe(ctx, chatId, draft.previewMessageId);
+  }
+
+  draft.previewMessageId = null;
+  await saveDraftFields(draft._id, { previewMessageId: null });
+}
+
+async function showMenu(ctx: Context, draft: DraftLean): Promise<void> {
+  await clearPreviewMessage(ctx, draft);
+  const title = draft.editingAnnouncementId ? t.menuTitleEditing : t.menuTitle;
+
+  await editOrSendMenuMessage(ctx, draft, title, buildMenuKeyboard(draft));
+}
+
+async function showPrompt(ctx: Context, draft: DraftLean, text: string): Promise<void> {
+  await clearPreviewMessage(ctx, draft);
+
+  await editOrSendMenuMessage(ctx, draft, text, {
+    inline_keyboard: [[{ text: t.back, callback_data: CB.back }]],
+  });
+}
+
+async function showOptions(
+  ctx: Context,
+  draft: DraftLean,
+  text: string,
+  keyboard: InlineKeyboardMarkup
+): Promise<void> {
+  await clearPreviewMessage(ctx, draft);
+  await editOrSendMenuMessage(ctx, draft, text, keyboard);
+}
+
+function backRow(): { text: string; callback_data: string }[] {
+  return [{ text: t.back, callback_data: CB.back }];
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const result: T[][] = [];
+
+  for (let index = 0; index < items.length; index += size) {
+    result.push(items.slice(index, index + size));
+  }
+
+  return result;
+}
+
+function buildDateOptionsKeyboard(
+  options: ReturnType<typeof getDateOptions>
+): InlineKeyboardMarkup {
+  const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(options, 2).map((row) =>
+    row.map((option) => ({
+      text: option.label,
+      callback_data: `${CB.setDatePrefix}${option.date}`,
+    }))
+  );
+
+  rows.push(backRow());
+
+  return { inline_keyboard: rows };
+}
+
+function buildTimeOptionsKeyboard(): InlineKeyboardMarkup {
+  const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(getTimeOptions(), 5).map((row) =>
+    row.map((time) => ({
+      text: time,
+      callback_data: `${CB.setTimePrefix}${time}`,
+    }))
+  );
+
+  rows.push(backRow());
+
+  return { inline_keyboard: rows };
+}
+
+function buildDistanceKeyboard(): InlineKeyboardMarkup {
+  const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
+    DISTANCE_OPTIONS.map((option, index) => ({
+      text: option,
+      callback_data: `${CB.setDistancePrefix}${index}`,
+    })),
+    3
+  );
+
+  rows.push(backRow());
+
+  return { inline_keyboard: rows };
+}
+
+function buildSpeedKeyboard(): InlineKeyboardMarkup {
+  const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
+    SPEED_OPTIONS.map((option, index) => ({
+      text: option,
+      callback_data: `${CB.setSpeedPrefix}${index}`,
+    })),
+    4
+  );
+
+  rows.push(backRow());
+
+  return { inline_keyboard: rows };
+}
+
+function getMissingFields(draft: DraftLean): string[] {
+  const missing: string[] = [];
+
+  if (!draft.date) missing.push(t.buttonDate);
+  if (!draft.time) missing.push(t.buttonTime);
+  if (!draft.distance) missing.push(t.buttonDistance);
+  if (!draft.speed) missing.push(t.buttonSpeed);
+  if (!draft.startPlaceId) missing.push(t.buttonStartPlace);
+  if (!draft.weatherPlaceId) missing.push(t.buttonWeatherPlace);
+  if (!draft.photoFileId) missing.push(t.buttonPicture);
+
+  return missing;
+}
+
+async function loadDraftPlaces(
+  startPlaceId: Types.ObjectId,
+  weatherPlaceId: Types.ObjectId
+): Promise<{ startPlace: PlaceLean; weatherPlace: PlaceLean } | null> {
+  const places = await PlaceModel.find({
+    _id: { $in: [startPlaceId, weatherPlaceId] },
+  }).lean<PlaceLean[]>();
+  const startPlace = places.find(
+    (place) => String(place._id) === String(startPlaceId)
+  );
+  const weatherPlace = places.find(
+    (place) => String(place._id) === String(weatherPlaceId)
+  );
+
+  if (!startPlace || !weatherPlace) {
+    return null;
+  }
+
+  return { startPlace, weatherPlace };
+}
+
+async function tryGetWeather(
+  community: CommunityLean,
+  place: PlaceLean,
+  startAt: Date
+): Promise<WeatherForecastLean | null> {
+  try {
+    return await getWeatherForDate({ community, place, startAt });
+  } catch (error) {
+    logError('Не удалось получить погоду для объявления:', error);
+    return null;
+  }
+}
+
+function buildDraftCaption(args: {
+  draft: DraftLean;
+  community: ReadyCommunity;
+  startAt: Date;
+  startPlace: PlaceLean;
+  weatherPlace: PlaceLean;
+  username: string;
+  weather: WeatherForecastLean | null;
+}): string {
+  return buildAnnouncementCaption({
+    startAt: args.startAt,
+    timezone: args.community.timezone,
+    description: args.draft.description ?? null,
+    distance: args.draft.distance ?? '',
+    speed: args.draft.speed ?? '',
+    startPlace: args.startPlace,
+    weatherPlace: args.weatherPlace,
+    leader: `@${args.username}`,
+    pollQuantity: 0,
+    weather: weatherForecastToCaption(args.weather),
+  });
+}
+
+async function runCallback(
+  ctx: Context,
+  handler: CallbackHandler,
+  errorText: string = dictionary.bot.unhandledError
+): Promise<void> {
+  try {
+    const alertText = await handler();
+
+    if (alertText) {
+      await ctx.answerCbQuery(alertText, { show_alert: true }).catch(() => undefined);
+    } else {
+      await ctx.answerCbQuery().catch(() => undefined);
+    }
+  } catch (error) {
+    logError('Ошибка сценария /rideon:', error);
+    await ctx.answerCbQuery(errorText, { show_alert: true }).catch(() => undefined);
+  }
+}
+
+async function findDraftAndCommunity(
+  ctx: Context
+): Promise<{ draft: DraftLean; community: ReadyCommunity } | null> {
+  const from = ctx.from;
+
+  if (!from) {
+    return null;
+  }
+
+  const draft = await getDraftForUser(from.id);
+
+  if (!draft) {
+    return null;
+  }
+
+  const community = await getCommunity(draft.communityId);
+
+  if (!community) {
+    return null;
+  }
+
+  return { draft, community };
+}
+
+async function startDraft(
+  ctx: Context,
+  fromId: number,
+  community: ReadyCommunity
+): Promise<void> {
+  const chatId = chatIdOf(ctx);
+
+  if (!chatId) {
+    return;
+  }
+
+  const oldDraft = await DraftModel.findOne({ telegramUserId: fromId }).lean<DraftLean>();
+
+  if (oldDraft) {
+    await deleteMessageSafe(ctx, chatId, oldDraft.menuMessageId);
+    await deleteMessageSafe(ctx, chatId, oldDraft.previewMessageId);
+    await DraftModel.deleteOne({ _id: oldDraft._id });
+  }
+
+  const created = await DraftModel.create({
+    telegramUserId: fromId,
+    communityId: community._id,
+    menuMessageId: callbackMessageId(ctx),
+  });
+  const draft = await DraftModel.findOne({ _id: created._id }).lean<DraftLean>();
+
+  if (!draft) {
+    return;
+  }
+
+  await UserModel.updateOne(
+    { telegramId: fromId },
+    { $set: { lastCommunityId: community._id } }
+  );
+  await showMenu(ctx, draft);
+}
+
+async function handleCommunitySelection(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const matched = matchValue(ctx);
+
+  if (!from || !matched || !Types.ObjectId.isValid(matched)) {
+    return t.notActual;
+  }
+
+  if (!from.username) {
+    return t.usernameRequired;
+  }
+
+  const community = await CommunityModel.findOne({
+    _id: matched,
+    isActive: true,
+  }).lean<CommunityLean>();
+
+  if (!community) {
+    return t.notActual;
+  }
+
+  const subscribed = await checkChannelMembership(community.channelId, from.id);
+
+  if (!subscribed) {
+    return t.noChannels;
+  }
+
+  if (!getCommunityKeys(community).canCreateAnnouncement || !community.timezone) {
+    return t.setupMissing;
+  }
+
+  const readyCommunity = community as ReadyCommunity;
+  const isOwner = readyCommunity.ownerTelegramId === from.id;
+
+  if (!isOwner) {
+    const count = await countUserAnnouncementsToday(from.id, readyCommunity.timezone);
+
+    if (count >= env.MAX_ANNOUNCEMENTS_PER_DAY) {
+      return t.limitReached(env.MAX_ANNOUNCEMENTS_PER_DAY);
+    }
+  }
+
+  await startDraft(ctx, from.id, readyCommunity);
+
+  return null;
+}
+
+async function handleDateOptions(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  const options = getDateOptions(new Date(), found.community.timezone);
+
+  await showOptions(
+    ctx,
+    found.draft,
+    t.dateTitle,
+    buildDateOptionsKeyboard(options)
+  );
+
+  return null;
+}
+
+async function handleTimeOptions(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await showOptions(ctx, found.draft, t.timeTitle, buildTimeOptionsKeyboard());
+
+  return null;
+}
+
+async function handleDistanceOptions(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await showOptions(
+    ctx,
+    found.draft,
+    t.distanceTitle,
+    buildDistanceKeyboard()
+  );
+
+  return null;
+}
+
+async function handleSpeedOptions(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await showOptions(ctx, found.draft, t.speedTitle, buildSpeedKeyboard());
+
+  return null;
+}
+
+async function handleSetDate(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const value = matchValue(ctx);
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!from || !found) {
+    return t.draftNotFound;
+  }
+
+  if (!value) {
+    return t.notActual;
+  }
+
+  const community = found.community;
+  const draft = found.draft;
+  const options = getDateOptions(new Date(), community.timezone);
+
+  if (!options.some((option) => option.date === value)) {
+    await showMenu(ctx, draft);
+    return t.notActual;
+  }
+
+  if (draft.time) {
+    const candidate = buildStartAt(value, draft.time, community.timezone);
+
+    if (isStartPassed(candidate)) {
+      return t.startPassed;
+    }
+  }
+
+  draft.date = value;
+  await saveDraftFields(draft._id, { date: value });
+  await showMenu(ctx, draft);
+
+  return null;
+}
+
+async function handleSetTime(ctx: Context): Promise<string | null> {
+  const value = matchValue(ctx);
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  if (!value || !getTimeOptions().includes(value)) {
+    return t.notActual;
+  }
+
+  const { draft, community } = found;
+
+  if (draft.date) {
+    const candidate = buildStartAt(draft.date, value, community.timezone);
+
+    if (isStartPassed(candidate)) {
+      return t.startPassed;
+    }
+  }
+
+  draft.time = value;
+  await saveDraftFields(draft._id, { time: value });
+  await showMenu(ctx, draft);
+
+  return null;
+}
+
+async function handleSetDistance(ctx: Context): Promise<string | null> {
+  const value = matchValue(ctx);
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  const option = value === undefined ? undefined : DISTANCE_OPTIONS[Number(value)];
+
+  if (!option) {
+    return t.notActual;
+  }
+
+  found.draft.distance = option;
+  await saveDraftFields(found.draft._id, { distance: option });
+  await showMenu(ctx, found.draft);
+
+  return null;
+}
+
+async function handleSetSpeed(ctx: Context): Promise<string | null> {
+  const value = matchValue(ctx);
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  const option = value === undefined ? undefined : SPEED_OPTIONS[Number(value)];
+
+  if (!option) {
+    return t.notActual;
+  }
+
+  found.draft.speed = option;
+  await saveDraftFields(found.draft._id, { speed: option });
+  await showMenu(ctx, found.draft);
+
+  return null;
+}
+
+async function handlePicturePrompt(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await saveDraftFields(found.draft._id, { step: 'picture' });
+  found.draft.step = 'picture';
+  await showPrompt(ctx, found.draft, t.picturePrompt);
+
+  return null;
+}
+
+async function handleDescriptionPrompt(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await saveDraftFields(found.draft._id, { step: 'description' });
+  found.draft.step = 'description';
+  await showPrompt(ctx, found.draft, t.descriptionPrompt);
+
+  return null;
+}
+
+async function handleBack(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  if (found.draft.step) {
+    await saveDraftFields(found.draft._id, { step: null });
+    found.draft.step = null;
+  }
+
+  await showMenu(ctx, found.draft);
+
+  return null;
+}
+
+async function handleSummary(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!from || !found) {
+    return t.draftNotFound;
+  }
+
+  if (!from.username) {
+    return t.usernameRequired;
+  }
+
+  const missing = getMissingFields(found.draft);
+
+  if (missing.length) {
+    return t.missingFields(missing.join(', '));
+  }
+
+  const { draft, community } = found;
+  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;
+
+  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoFileId) {
+    return t.missingFields(getMissingFields(draft).join(', '));
+  }
+
+  if (!getCommunityKeys(community).canCreateAnnouncement) {
+    return t.setupMissing;
+  }
+
+  const startAt = buildStartAt(date, time, community.timezone);
+
+  if (isStartPassed(startAt)) {
+    return t.startPassed;
+  }
+
+  const places = await loadDraftPlaces(startPlaceId, weatherPlaceId);
+
+  if (!places) {
+    return t.previewError;
+  }
+
+  const weather = await tryGetWeather(community, places.weatherPlace, startAt);
+  const caption = buildDraftCaption({
+    draft,
+    community,
+    startAt,
+    startPlace: places.startPlace,
+    weatherPlace: places.weatherPlace,
+    username: from.username,
+    weather,
+  });
+
+  if (caption.length > MAX_CAPTION_LENGTH) {
+    return t.captionTooLong;
+  }
+
+  await clearPreviewMessage(ctx, draft);
+
+  try {
+    const preview = await ctx.telegram.sendPhoto(from.id, photoFileId, {
+      caption,
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: t.buttonPublish, callback_data: CB.publish },
+            { text: t.buttonEdit, callback_data: CB.previewEdit },
+          ],
+        ],
+      },
+    });
+
+    draft.previewMessageId = preview.message_id;
+    await saveDraftFields(draft._id, { previewMessageId: preview.message_id });
+  } catch (error) {
+    logError('Не удалось отправить предпросмотр /rideon:', error);
+    return t.previewError;
+  }
+
+  return null;
+}
+
+async function handlePreviewEdit(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  const chatId = chatIdOf(ctx);
+  const previewMessageId = callbackMessageId(ctx) ?? found.draft.previewMessageId;
+
+  if (chatId) {
+    await deleteMessageSafe(ctx, chatId, previewMessageId);
+  }
+
+  await saveDraftFields(found.draft._id, { previewMessageId: null });
+  found.draft.previewMessageId = null;
+  await showMenu(ctx, found.draft);
+
+  return null;
+}
+
+async function handlePublish(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!from || !found) {
+    return t.draftNotFound;
+  }
+
+  if (!from.username) {
+    return t.usernameRequired;
+  }
+
+  const { draft, community } = found;
+  const missing = getMissingFields(draft);
+
+  if (missing.length) {
+    return t.missingFields(missing.join(', '));
+  }
+
+  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;
+
+  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoFileId) {
+    return t.missingFields(getMissingFields(draft).join(', '));
+  }
+
+  if (!getCommunityKeys(community).canCreateAnnouncement) {
+    return t.setupMissing;
+  }
+
+  const isOwner = community.ownerTelegramId === from.id;
+
+  if (!isOwner) {
+    const count = await countUserAnnouncementsToday(from.id, community.timezone);
+
+    if (count >= env.MAX_ANNOUNCEMENTS_PER_DAY) {
+      return t.limitReached(env.MAX_ANNOUNCEMENTS_PER_DAY);
+    }
+  }
+
+  const startAt = buildStartAt(date, time, community.timezone);
+
+  if (isStartPassed(startAt)) {
+    return t.startPassed;
+  }
+
+  const places = await loadDraftPlaces(startPlaceId, weatherPlaceId);
+
+  if (!places) {
+    return t.publishError;
+  }
+
+  const weather = await tryGetWeather(community, places.weatherPlace, startAt);
+  const caption = buildDraftCaption({
+    draft,
+    community,
+    startAt,
+    startPlace: places.startPlace,
+    weatherPlace: places.weatherPlace,
+    username: from.username,
+    weather,
+  });
+
+  if (caption.length > MAX_CAPTION_LENGTH) {
+    return t.captionTooLong;
+  }
+
+  const chatId = chatIdOf(ctx);
+  let channelMessageId: number | null = null;
+
+  try {
+    const message = await ctx.telegram.sendPhoto(community.channelId, photoFileId, {
+      caption,
+      parse_mode: 'HTML',
+    });
+
+    channelMessageId = message.message_id;
+
+    await AnnouncementModel.create({
+      communityId: community._id,
+      authorTelegramId: from.id,
+      authorUsername: from.username,
+      startAt,
+      timezone: community.timezone,
+      distance,
+      speed,
+      description: draft.description,
+      photoFileId,
+      startPlaceId,
+      weatherPlaceId,
+      weather: buildWeatherSnapshot(weather),
+      channelMessageId,
+    });
+  } catch (error) {
+    logError('Не удалось опубликовать объявление:', error);
+
+    if (channelMessageId) {
+      await deleteMessageSafe(ctx, community.channelId, channelMessageId);
+    }
+
+    return t.publishError;
+  }
+
+  if (chatId) {
+    const messageIds = new Set<number>();
+
+    if (draft.menuMessageId) messageIds.add(draft.menuMessageId);
+    if (draft.previewMessageId) messageIds.add(draft.previewMessageId);
+
+    const callbackMessage = callbackMessageId(ctx);
+
+    if (callbackMessage) messageIds.add(callbackMessage);
+
+    for (const messageId of messageIds) {
+      await deleteMessageSafe(ctx, chatId, messageId);
+    }
+  }
+
+  await DraftModel.deleteOne({ _id: draft._id }).catch((error: unknown) =>
+    logError('Не удалось удалить черновик после публикации:', error)
+  );
+
+  const channelLabel = community.channelUsername
+    ? ` в @${community.channelUsername}`
+    : '';
+
+  await ctx.telegram
+    .sendMessage(from.id, t.published(channelLabel))
+    .catch((error: unknown) =>
+      logError('Не удалось отправить подтверждение публикации:', error)
+    );
+
+  return null;
+}
+
+export function registerRideon(): void {
+  bot.command('rideon', async (ctx) => {
+    try {
+      const from = ctx.from;
+
+      if (!from) {
+        return;
+      }
+
+      await upsertTelegramUser(from);
+      await setPendingAction(from.id, null);
+
+      if (!from.username) {
+        await ctx.reply(t.usernameRequired);
+        return;
+      }
+
+      const communities = await CommunityModel.find({ isActive: true })
+        .sort({ createdAt: 1 })
+        .lean<CommunityLean[]>();
+      const checks = await Promise.all(
+        communities.map(async (community) => ({
+          community,
+          subscribed: await checkChannelMembership(community.channelId, from.id),
+        }))
+      );
+      const user = await UserModel.findOne({ telegramId: from.id }).lean();
+      const lastCommunityId = user?.lastCommunityId
+        ? String(user.lastCommunityId)
+        : null;
+      const accessible = checks
+        .filter((item) => item.subscribed)
+        .map((item) => item.community);
+
+      accessible.sort((left, right) => {
+        if (lastCommunityId && String(left._id) === lastCommunityId) {
+          return -1;
+        }
+
+        if (lastCommunityId && String(right._id) === lastCommunityId) {
+          return 1;
+        }
+
+        return 0;
+      });
+
+      if (!accessible.length) {
+        await ctx.reply(t.noChannels);
+        return;
+      }
+
+      const inline_keyboard = accessible.map((community) => [
+        {
+          text: community.channelUsername
+            ? `${community.title} (@${community.channelUsername})`
+            : community.title,
+          callback_data: `${CB.communityPrefix}${String(community._id)}`,
+        },
+      ]);
+
+      await ctx.reply(t.chooseChannel, { reply_markup: { inline_keyboard } });
+    } catch (error) {
+      logError('Ошибка команды /rideon:', error);
+      await ctx.reply(dictionary.bot.unhandledError).catch(() => undefined);
+    }
+  });
+
+  bot.action(/^ride_community:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleCommunitySelection(ctx))
+  );
+  bot.action(CB.date, (ctx) => runCallback(ctx, () => handleDateOptions(ctx)));
+  bot.action(CB.time, (ctx) => runCallback(ctx, () => handleTimeOptions(ctx)));
+  bot.action(CB.distance, (ctx) =>
+    runCallback(ctx, () => handleDistanceOptions(ctx))
+  );
+  bot.action(CB.speed, (ctx) =>
+    runCallback(ctx, () => handleSpeedOptions(ctx))
+  );
+  bot.action(/^ride_setdate:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleSetDate(ctx))
+  );
+  bot.action(/^ride_settime:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleSetTime(ctx))
+  );
+  bot.action(/^ride_setdistance:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleSetDistance(ctx))
+  );
+  bot.action(/^ride_setspeed:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleSetSpeed(ctx))
+  );
+  bot.action(CB.picture, (ctx) =>
+    runCallback(ctx, () => handlePicturePrompt(ctx))
+  );
+  bot.action(CB.description, (ctx) =>
+    runCallback(ctx, () => handleDescriptionPrompt(ctx))
+  );
+  bot.action(CB.back, (ctx) => runCallback(ctx, () => handleBack(ctx)));
+  bot.action(CB.summary, (ctx) =>
+    runCallback(ctx, () => handleSummary(ctx), t.previewError)
+  );
+  bot.action(CB.previewEdit, (ctx) =>
+    runCallback(ctx, () => handlePreviewEdit(ctx))
+  );
+  bot.action(CB.publish, (ctx) =>
+    runCallback(ctx, () => handlePublish(ctx), t.publishError)
+  );
+}
+
+export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
+  const from = ctx.from;
+
+  if (!from || !ctx.message || ctx.chat?.type !== 'private') {
+    return false;
+  }
+
+  const draft = await getDraftForUser(from.id);
+
+  if (!draft || (draft.step !== 'description' && draft.step !== 'picture')) {
+    return false;
+  }
+
+  if (draft.step === 'description') {
+    const text = 'text' in ctx.message ? ctx.message.text : undefined;
+
+    if (!text) {
+      await ctx.reply(t.noDescription).catch(() => undefined);
+      return true;
+    }
+
+    if (text.length > MAX_DESCRIPTION_LENGTH) {
+      await ctx.reply(t.descriptionTooLong(MAX_DESCRIPTION_LENGTH)).catch(() => undefined);
+      return true;
+    }
+
+    await saveDraftFields(draft._id, { description: text, step: null });
+    draft.description = text;
+    draft.step = null;
+    await showMenu(ctx, draft);
+    return true;
+  }
+
+  if (!('photo' in ctx.message) || !ctx.message.photo.length) {
+    await ctx.reply(t.noPhoto).catch(() => undefined);
+    return true;
+  }
+
+  const photos = ctx.message.photo;
+  const photoFileId = photos[photos.length - 1]?.file_id;
+
+  if (!photoFileId) {
+    await ctx.reply(t.noPhoto).catch(() => undefined);
+    return true;
+  }
+
+  await saveDraftFields(draft._id, { photoFileId, step: null });
+  draft.photoFileId = photoFileId;
+  draft.step = null;
+  await showMenu(ctx, draft);
+  return true;
+}
+
+export async function refreshDraftMenuById(
+  draftId: string | Types.ObjectId
+): Promise<void> {
+  const draft = await DraftModel.findById(draftId).lean<DraftLean>();
+
+  if (!draft || !draft.menuMessageId || draft.step) {
+    return;
+  }
+
+  const title = draft.editingAnnouncementId ? t.menuTitleEditing : t.menuTitle;
+
+  try {
+    await bot.telegram.editMessageText(
+      draft.telegramUserId,
+      draft.menuMessageId,
+      undefined,
+      title,
+      { reply_markup: buildMenuKeyboard(draft) }
+    );
+  } catch (error) {
+    if (!isMessageNotModified(error)) {
+      logError('Не удалось обновить меню после выбора точки:', error);
+    }
+  }
+}

@@ -1,0 +1,12 @@
+# зависимости и сборка
+node_modules/
+dist/
+build/
+coverage/
+
+# окружение
+.env
+
+# логи
+*.log
+src/logs/error/*.log

@@ -1,0 +1,53 @@
+export const DATE_WINDOW_DAYS = 12;
+
+/** Время старта: с 05:00 до 19:30 с шагом 30 минут. */
+export const TIME_START_MINUTES = 5 * 60;
+export const TIME_END_MINUTES = 19 * 60 + 30;
+export const TIME_STEP_MINUTES = 30;
+
+export const DRAFT_TTL_HOURS = 24;
+export const WEATHER_TTL_DAYS_AFTER_DATE = 7;
+
+/** Через сколько часов от старта обновлять прогноз (по возрастанию). */
+export const WEATHER_FAST_REFRESH_HOURS = 48;
+export const WEATHER_MEDIUM_REFRESH_HOURS = 120;
+export const WEATHER_FAST_INTERVAL_HOURS = 1;
+export const WEATHER_MEDIUM_INTERVAL_HOURS = 3;
+export const WEATHER_SLOW_INTERVAL_HOURS = 12;
+
+export const DISTANCE_OPTIONS = [
+  '40км',
+  '60км',
+  '80км',
+  '100км',
+  '120км',
+  '140км',
+  '160км',
+  '180км',
+  '200км',
+  '200+км',
+  '300+км',
+  '400+км',
+] as const;
+
+export const SPEED_OPTIONS = [
+  '10км/ч',
+  '15км/ч',
+  '20км/ч',
+  '25км/ч',
+  '28км/ч',
+  '30км/ч',
+  '35км/ч',
+  '40км/ч',
+] as const;
+
+export const POLL_OPTIONS = ['Участвую!', 'Не участвую!', 'Ищу возможность!'] as const;
+
+export const ANNOUNCEMENT_STATUSES = [
+  'published',
+  'finished',
+  'cancelled',
+  'deleted',
+] as const;
+
+export const COMMUNITY_MEMBER_ROLES = ['owner', 'moderator'] as const;
