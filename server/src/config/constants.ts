@@ -41,6 +41,35 @@ export const SPEED_OPTIONS = [
   '40км/ч',
 ] as const;
 
+export const ACTIVITY_TYPES = ['road', 'mtb', 'gravel', 'run'] as const;
+
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+export const DEFAULT_ACTIVITY_TYPE: ActivityType = 'road';
+
+export const RUN_DISTANCE_OPTIONS = [
+  '5км',
+  '10км',
+  '15км',
+  '21,1км',
+  '30км',
+  '42,2км',
+  '50км',
+  '100км',
+] as const;
+
+export const RUN_PACE_OPTIONS = [
+  '4:00/км',
+  '4:30/км',
+  '5:00/км',
+  '5:30/км',
+  '6:00/км',
+  '6:30/км',
+  '7:00/км',
+  '7:30/км',
+  '8:00/км',
+] as const;
+
 export const POLL_OPTIONS = ['Участвую!', 'Не участвую!', 'Ищу возможность!'] as const;
 
 export const ANNOUNCEMENT_STATUSES = [

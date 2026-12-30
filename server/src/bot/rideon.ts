@@ -3,9 +3,10 @@ import type { Context } from 'telegraf';
 import type { InlineKeyboardMarkup } from 'telegraf/types';
 
 import {
-  DISTANCE_OPTIONS,
+  ACTIVITY_TYPES,
+  DEFAULT_ACTIVITY_TYPE,
   DRAFT_TTL_HOURS,
-  SPEED_OPTIONS,
+  type ActivityType,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { getDictionary } from '../i18n/index.js';
@@ -25,6 +26,12 @@ import {
   weatherForecastToCaption,
   type WeatherForecastLean,
 } from '../services/weather.js';
+import {
+  getActivityDistanceOptions,
+  getActivitySpeedOptions,
+  isActivityType,
+  normalizeActivityType,
+} from '../utils/activity.js';
 import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
@@ -50,6 +57,7 @@ const CB = {
   time: 'ride_time',
   distance: 'ride_distance',
   speed: 'ride_speed',
+  activityType: 'ride_activity_type',
   picture: 'ride_picture',
   description: 'ride_description',
   summary: 'ride_summary',
@@ -60,6 +68,7 @@ const CB = {
   setTimePrefix: 'ride_settime:',
   setDistancePrefix: 'ride_setdistance:',
   setSpeedPrefix: 'ride_setspeed:',
+  setActivityTypePrefix: 'ride_settype:',
 } as const;
 
 function chatIdOf(ctx: Context): number | null {
@@ -153,11 +162,33 @@ function withCheck(label: string, filled: boolean): string {
   return filled ? `${label} ✔️` : label;
 }
 
+function activityTypeLabel(type: ActivityType): string {
+  return t.activityTypes[type];
+}
+
+function speedButtonLabel(type: ActivityType): string {
+  return type === 'run' ? t.buttonSpeedRun : t.buttonSpeed;
+}
+
+function selectedActivityType(value: unknown): ActivityType | null {
+  return isActivityType(value) ? value : null;
+}
+
 function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
   const draftId = String(draft._id);
+  const selectedType = selectedActivityType(draft.activityType);
+  const activityType = selectedType ?? DEFAULT_ACTIVITY_TYPE;
 
   return {
     inline_keyboard: [
+      [
+        {
+          text: selectedType
+            ? t.activityTypeMenuLabel(activityTypeLabel(selectedType))
+            : t.buttonActivityType,
+          callback_data: CB.activityType,
+        },
+      ],
       [
         {
           text: withCheck(t.buttonDate, Boolean(draft.date)),
@@ -188,7 +219,7 @@ function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
           callback_data: CB.distance,
         },
         {
-          text: withCheck(t.buttonSpeed, Boolean(draft.speed)),
+          text: withCheck(speedButtonLabel(activityType), Boolean(draft.speed)),
           callback_data: CB.speed,
         },
       ],
@@ -267,6 +298,12 @@ async function clearPreviewMessage(ctx: Context, draft: DraftLean): Promise<void
 
 async function showMenu(ctx: Context, draft: DraftLean): Promise<void> {
   await clearPreviewMessage(ctx, draft);
+
+  if (!selectedActivityType(draft.activityType)) {
+    await showActivityTypePrompt(ctx, draft, false);
+    return;
+  }
+
   const title = draft.editingAnnouncementId ? t.menuTitleEditing : t.menuTitle;
 
   await editOrSendMenuMessage(ctx, draft, title, buildMenuKeyboard(draft));
@@ -361,9 +398,9 @@ function buildTimeOptionsKeyboard(): InlineKeyboardMarkup {
   return { inline_keyboard: rows };
 }
 
-function buildDistanceKeyboard(): InlineKeyboardMarkup {
+function buildDistanceKeyboard(activityType: ActivityType): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
-    DISTANCE_OPTIONS.map((option, index) => ({
+    getActivityDistanceOptions(activityType).map((option, index) => ({
       text: option,
       callback_data: `${CB.setDistancePrefix}${index}`,
     })),
@@ -375,9 +412,9 @@ function buildDistanceKeyboard(): InlineKeyboardMarkup {
   return { inline_keyboard: rows };
 }
 
-function buildSpeedKeyboard(): InlineKeyboardMarkup {
+function buildSpeedKeyboard(activityType: ActivityType): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
-    SPEED_OPTIONS.map((option, index) => ({
+    getActivitySpeedOptions(activityType).map((option, index) => ({
       text: option,
       callback_data: `${CB.setSpeedPrefix}${index}`,
     })),
@@ -389,13 +426,47 @@ function buildSpeedKeyboard(): InlineKeyboardMarkup {
   return { inline_keyboard: rows };
 }
 
+function buildActivityTypeKeyboard(
+  currentType: ActivityType | null,
+  includeBack = true
+): InlineKeyboardMarkup {
+  const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
+    ACTIVITY_TYPES.map((type) => ({
+      text: `${activityTypeLabel(type)}${type === currentType ? ' ✔️' : ''}`,
+      callback_data: `${CB.setActivityTypePrefix}${type}`,
+    })),
+    2
+  );
+
+  if (includeBack) {
+    rows.push(backRow());
+  }
+
+  return { inline_keyboard: rows };
+}
+
+async function showActivityTypePrompt(
+  ctx: Context,
+  draft: DraftLean,
+  includeBack: boolean
+): Promise<void> {
+  await showOptions(
+    ctx,
+    draft,
+    t.activityTypeTitle,
+    buildActivityTypeKeyboard(selectedActivityType(draft.activityType), includeBack)
+  );
+}
+
 function getMissingFields(draft: DraftLean): string[] {
   const missing: string[] = [];
+  const activityType = normalizeActivityType(draft.activityType);
 
+  if (!isActivityType(draft.activityType)) missing.push(t.buttonActivityType);
   if (!draft.date) missing.push(t.buttonDate);
   if (!draft.time) missing.push(t.buttonTime);
   if (!draft.distance) missing.push(t.buttonDistance);
-  if (!draft.speed) missing.push(t.buttonSpeed);
+  if (!draft.speed) missing.push(speedButtonLabel(activityType));
   if (!draft.startPlaceId) missing.push(t.buttonStartPlace);
   if (!draft.weatherPlaceId) missing.push(t.buttonWeatherPlace);
   if (!draft.photoFileId) missing.push(t.buttonPicture);
@@ -447,6 +518,7 @@ function buildDraftCaption(args: {
   weather: WeatherForecastLean | null;
 }): string {
   return buildAnnouncementCaption({
+    activityType: selectedActivityType(args.draft.activityType) ?? undefined,
     startAt: args.startAt,
     timezone: args.community.timezone,
     description: args.draft.description ?? null,
@@ -525,6 +597,7 @@ async function startDraft(
   const created = await DraftModel.create({
     telegramUserId: fromId,
     communityId: community._id,
+    activityType: null,
     menuMessageId: callbackMessageId(ctx),
   });
   const draft = await DraftModel.findOne({ _id: created._id }).lean<DraftLean>();
@@ -629,7 +702,7 @@ async function handleDistanceOptions(ctx: Context): Promise<string | null> {
     ctx,
     found.draft,
     t.distanceTitle,
-    buildDistanceKeyboard()
+    buildDistanceKeyboard(normalizeActivityType(found.draft.activityType))
   );
 
   return null;
@@ -642,7 +715,63 @@ async function handleSpeedOptions(ctx: Context): Promise<string | null> {
     return t.draftNotFound;
   }
 
-  await showOptions(ctx, found.draft, t.speedTitle, buildSpeedKeyboard());
+  const activityType = normalizeActivityType(found.draft.activityType);
+
+  await showOptions(
+    ctx,
+    found.draft,
+    activityType === 'run' ? t.speedTitleRun : t.speedTitle,
+    buildSpeedKeyboard(activityType)
+  );
+
+  return null;
+}
+
+async function handleActivityTypeOptions(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await showActivityTypePrompt(
+    ctx,
+    found.draft,
+    selectedActivityType(found.draft.activityType) !== null
+  );
+
+  return null;
+}
+
+async function handleSetActivityType(ctx: Context): Promise<string | null> {
+  const value = matchValue(ctx);
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  if (!isActivityType(value)) {
+    return t.notActual;
+  }
+
+  const currentType = selectedActivityType(found.draft.activityType);
+  const resetPace = (currentType === 'run') !== (value === 'run');
+
+  if (value !== currentType) {
+    await saveDraftFields(found.draft._id, {
+      activityType: value,
+      ...(resetPace ? { distance: null, speed: null } : {}),
+    });
+    found.draft.activityType = value;
+
+    if (resetPace) {
+      found.draft.distance = null;
+      found.draft.speed = null;
+    }
+  }
+
+  await showMenu(ctx, found.draft);
 
   return null;
 }
@@ -721,7 +850,10 @@ async function handleSetDistance(ctx: Context): Promise<string | null> {
     return t.draftNotFound;
   }
 
-  const option = value === undefined ? undefined : DISTANCE_OPTIONS[Number(value)];
+  const options = getActivityDistanceOptions(
+    normalizeActivityType(found.draft.activityType)
+  );
+  const option = value === undefined ? undefined : options[Number(value)];
 
   if (!option) {
     return t.notActual;
@@ -742,7 +874,10 @@ async function handleSetSpeed(ctx: Context): Promise<string | null> {
     return t.draftNotFound;
   }
 
-  const option = value === undefined ? undefined : SPEED_OPTIONS[Number(value)];
+  const options = getActivitySpeedOptions(
+    normalizeActivityType(found.draft.activityType)
+  );
+  const option = value === undefined ? undefined : options[Number(value)];
 
   if (!option) {
     return t.notActual;
@@ -1004,6 +1139,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
       communityId: community._id,
       authorTelegramId: from.id,
       authorUsername: from.username,
+      activityType: normalizeActivityType(draft.activityType),
       startAt,
       timezone: community.timezone,
       distance,
@@ -1129,6 +1265,9 @@ export function registerRideon(): void {
   );
   bot.action(CB.date, (ctx) => runCallback(ctx, () => handleDateOptions(ctx)));
   bot.action(CB.time, (ctx) => runCallback(ctx, () => handleTimeOptions(ctx)));
+  bot.action(CB.activityType, (ctx) =>
+    runCallback(ctx, () => handleActivityTypeOptions(ctx))
+  );
   bot.action(CB.distance, (ctx) =>
     runCallback(ctx, () => handleDistanceOptions(ctx))
   );
@@ -1140,6 +1279,9 @@ export function registerRideon(): void {
   );
   bot.action(/^ride_settime:(.+)$/, (ctx) =>
     runCallback(ctx, () => handleSetTime(ctx))
+  );
+  bot.action(/^ride_settype:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleSetActivityType(ctx))
   );
   bot.action(/^ride_setdistance:(.+)$/, (ctx) =>
     runCallback(ctx, () => handleSetDistance(ctx))

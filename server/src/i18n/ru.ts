@@ -1,9 +1,9 @@
 export const ru = {
   bot: {
     start:
-      'Привет! Я бот для анонсов велозаездов. Команды: /rideon — создать объявление, /edit — мои объявления, /settings — настройки сообщества, /addchannel — подключить канал, /help — помощь.',
+      'Привет! Я бот для анонсов велозаездов и пробежек. Команды: /rideon — создать объявление, /edit — мои объявления, /settings — настройки сообщества, /addchannel — подключить канал, /help — помощь.',
     help:
-      'Команды бота: /rideon — создать объявление о заезде, /edit — мои объявления, /settings — настройки сообщества (владелец), /addchannel — подключить новый канал, /moderate — модерация объявлений (владелец).',
+      'Команды бота: /rideon — создать объявление о заезде или пробежке, /edit — мои объявления, /settings — настройки сообщества (владелец), /addchannel — подключить новый канал, /moderate — модерация объявлений (владелец).',
     unhandledError: 'Произошла ошибка. Попробуйте ещё раз.',
     addChannelPrompt:
       'Пришлите ссылку или @username канала либо перешлите любой пост из канала.\n\nВажно: бот должен быть администратором канала и привязанной группы, а вы — администратором и канала, и группы.',
@@ -37,12 +37,22 @@ export const ru = {
         `Достигнут лимит объявлений на сегодня (${limit} в сутки). Попробуйте завтра.`,
       menuTitle: 'Выберите блок заполнения',
       menuTitleEditing: 'Выберите блок для редактирования',
-      dateTitle: 'Дата запланированного заезда',
+      activityTypes: {
+        road: 'Шоссе',
+        mtb: 'МТБ',
+        gravel: 'Гревел',
+        run: 'Бег',
+      },
+      activityTypeTitle: 'Выберите тип активности',
+      buttonActivityType: 'Тип активности',
+      activityTypeMenuLabel: (label: string): string => `Тип: ${label}`,
+      dateTitle: 'Дата старта',
       timeTitle: 'Время старта',
       distanceTitle: 'Дистанция',
       speedTitle: 'Средняя скорость',
+      speedTitleRun: 'Темп, мин/км',
       picturePrompt: 'Отправьте картинку для объявления.',
-      descriptionPrompt: 'Введите описание заезда.',
+      descriptionPrompt: 'Введите описание мероприятия.',
       descriptionCurrentLabel: 'Текущее описание:',
       descriptionExistingHint:
         'Отправьте новый текст описания или нажмите «Оставить текущее».',
@@ -53,15 +63,16 @@ export const ru = {
       copyDescriptionButton: 'Скопировать описание',
       leaveDescriptionButton: 'Оставить текущее',
       back: 'Назад',
-      buttonDate: 'Дата заезда',
+      buttonDate: 'Дата старта',
       buttonTime: 'Время старта',
       buttonStartPlace: 'Место старта',
       buttonWeatherPlace: 'Погода',
       buttonDistance: 'Дистанция',
-      buttonSpeed: 'Темп',
+      buttonSpeed: 'Скорость',
+      buttonSpeedRun: 'Темп',
       buttonPicture: 'Картинка',
       buttonDescription: 'Описание',
-      buttonSummary: 'Сводные данные по заезду',
+      buttonSummary: 'Сводные данные',
       buttonPublish: 'Опубликовать',
       buttonEdit: 'Редактировать',
       missingFields: (fields: string): string => `Заполните поля: ${fields}`,
@@ -78,8 +89,9 @@ export const ru = {
       published: (channelLabel: string): string =>
         `Объявление опубликовано${channelLabel}.`,
       pollQuestion: 'Кто участвует в заезде?',
+      pollQuestionRun: 'Кто участвует в пробежке?',
       lateVote: (name: string): string =>
-        `${name}, вы опоздали с голосованием — заезд уже состоялся!`,
+        `${name}, вы опоздали с голосованием — старт уже состоялся!`,
       participantFallback: 'Участник',
     },
   },

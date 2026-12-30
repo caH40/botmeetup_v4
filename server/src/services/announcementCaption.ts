@@ -1,7 +1,11 @@
 import { DateTime } from 'luxon';
 
+import type { ActivityType } from '../config/constants.js';
+import { getDictionary } from '../i18n/index.js';
 import { escapeHtml } from '../utils/html.js';
 import { formatTimeLeft } from '../utils/time.js';
+
+const t = getDictionary().bot.rideon;
 
 export type PlaceForCaption = {
   name: string;
@@ -21,6 +25,7 @@ export type WeatherForCaption = {
 };
 
 export type AnnouncementCaptionInput = {
+  activityType?: ActivityType | null;
   startAt: Date;
   timezone: string;
   description?: string | null;
@@ -115,20 +120,26 @@ export function buildAnnouncementCaption(input: AnnouncementCaptionInput): strin
     : input.startAt.toLocaleDateString('ru-RU');
   const timeLabel = start.isValid ? start.toFormat('H:mm') : '—';
   const leader = escapeHtml(input.leader);
-  const description = escapeHtml(input.description?.trim() || 'Детали заезда:');
+  const description = escapeHtml(input.description?.trim() || 'Детали мероприятия:');
+  const activityLabel = input.activityType ? t.activityTypes[input.activityType] : null;
   const startLink = getYandexMapLink(input.startPlace.coords);
   const weatherLink = getYandexMapLink(input.weatherPlace.coords);
   const weatherText = formatWeatherInline(input.weather);
 
-  const lines = [
-    description,
+  const lines = [description];
+
+  if (activityLabel) {
+    lines.push(`<b>Тип активности:</b> ${escapeHtml(activityLabel)};`);
+  }
+
+  lines.push(
     `<b>Место старта:</b> <a href='${startLink}'>${escapeHtml(getPlaceLabel(input.startPlace))}</a>;`,
-    `<b>Дата заезда:</b> ${dateLabel};`,
+    `<b>Дата старта:</b> ${dateLabel};`,
     `<b>Время старта:</b> ${timeLabel};`,
     `<b>Осталось до старта:</b> ${formatTimeLeft(input.startAt, input.now)};`,
     `<b>Дистанция:</b> ${escapeHtml(input.distance ?? '')};`,
-    `<b>Темп:</b> ${escapeHtml(input.speed ?? '')};`,
-  ];
+    `<b>${input.activityType === 'run' ? t.buttonSpeedRun : t.buttonSpeed}:</b> ${escapeHtml(input.speed ?? '')};`
+  );
 
   if (weatherText) {
     lines.push(
@@ -136,7 +147,7 @@ export function buildAnnouncementCaption(input: AnnouncementCaptionInput): strin
     );
   }
 
-  lines.push(`<b>Организатор заезда:</b> ${leader};`);
+  lines.push(`<b>Организатор:</b> ${leader};`);
   lines.push(`<b>Количество участников:</b> ${input.pollQuantity}`);
 
   return lines.join('\n');

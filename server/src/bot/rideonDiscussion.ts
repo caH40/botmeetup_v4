@@ -70,9 +70,11 @@ async function createPollForAnnouncement(args: {
   announcement: AnnouncementLean;
 }): Promise<void> {
   const options = [...POLL_OPTIONS];
+  const question =
+    args.announcement.activityType === 'run' ? t.pollQuestionRun : t.pollQuestion;
   const pollMessage = await bot.telegram.sendPoll(
     args.discussionChatId,
-    t.pollQuestion,
+    question,
     options,
     {
       is_anonymous: false,

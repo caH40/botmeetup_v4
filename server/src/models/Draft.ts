@@ -1,11 +1,19 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 
-import { DRAFT_TTL_HOURS } from '../config/constants.js';
+import {
+  ACTIVITY_TYPES,
+  DRAFT_TTL_HOURS,
+} from '../config/constants.js';
 
 const draftSchema = new Schema(
   {
     telegramUserId: { type: Number, required: true, unique: true },
     communityId: { type: Schema.Types.ObjectId, ref: 'Community', required: true },
+    activityType: {
+      type: String,
+      enum: ACTIVITY_TYPES,
+      default: null,
+    },
     date: { type: String, default: null },
     time: { type: String, default: null },
     distance: { type: String, default: null },

@@ -25,6 +25,7 @@ const startAt = DateTime.fromISO('2030-07-15T09:00', {
 describe('buildAnnouncementCaption', () => {
   it('собирает подпись с местами, погодой, организатором и количеством участников', () => {
     const caption = buildAnnouncementCaption({
+      activityType: 'road',
       startAt,
       timezone: 'Europe/Moscow',
       description: 'Лёгкая покатушка',
@@ -47,18 +48,38 @@ describe('buildAnnouncementCaption', () => {
     });
 
     expect(caption).toContain('Лёгкая покатушка');
+    expect(caption).toContain('Тип активности:</b> Шоссе;');
     expect(caption).toContain('15.07.2030');
     expect(caption).toContain('Время старта:</b> 9:00;');
     expect(caption).toContain('Дистанция:</b> 60км;');
-    expect(caption).toContain('Темп:</b> 25км/ч;');
+    expect(caption).toContain('Скорость:</b> 25км/ч;');
     expect(caption).toContain('https://yandex.ru/maps/?pt=43.061,44.039&z=16&l=map');
     expect(caption).toContain('Парк «Цветник» Пятигорск');
     expect(caption).toContain('Погода');
     expect(caption).toContain('облачно, +18°C (от +12°C до +21°C), ветер 4 м/с');
     expect(caption).toContain('влажность 65%');
     expect(caption).toContain('осадки 20%');
-    expect(caption).toContain('Организатор заезда:</b> @leader;');
+    expect(caption).toContain('Организатор:</b> @leader;');
     expect(caption).toContain('Количество участников:</b> 3');
+  });
+
+  it('показывает тип активности и темп для бега', () => {
+    const caption = buildAnnouncementCaption({
+      activityType: 'run',
+      startAt,
+      timezone: 'Europe/Moscow',
+      description: 'Утренняя пробежка',
+      distance: '42,2км',
+      speed: '5:30/км',
+      startPlace,
+      weatherPlace,
+      leader: '@leader',
+      pollQuantity: 0,
+    });
+
+    expect(caption).toContain('Тип активности:</b> Бег;');
+    expect(caption).toContain('Дистанция:</b> 42,2км;');
+    expect(caption).toContain('Темп:</b> 5:30/км;');
   });
 
   it('экранирует HTML в пользовательском описании', () => {
@@ -93,7 +114,7 @@ describe('buildAnnouncementCaption', () => {
     });
 
     expect(caption).not.toContain('Погода (');
-    expect(caption).toContain('Детали заезда:');
+    expect(caption).toContain('Детали мероприятия:');
   });
 });
 

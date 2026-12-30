@@ -5,6 +5,7 @@ import { AnnouncementModel } from '../models/Announcement.js';
 import type { Place } from '../models/Place.js';
 import { PlaceModel } from '../models/Place.js';
 import { PollModel } from '../models/Poll.js';
+import { isActivityType } from '../utils/activity.js';
 import {
   buildAnnouncementCaption,
   type WeatherForCaption,
@@ -51,6 +52,9 @@ export async function getAnnouncementCaption(
     : null;
 
   return buildAnnouncementCaption({
+    activityType: isActivityType(announcement.activityType)
+      ? announcement.activityType
+      : undefined,
     startAt: announcement.startAt,
     timezone: announcement.timezone,
     description: announcement.description,

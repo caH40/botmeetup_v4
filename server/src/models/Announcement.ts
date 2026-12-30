@@ -1,6 +1,9 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 
-import { ANNOUNCEMENT_STATUSES } from '../config/constants.js';
+import {
+  ACTIVITY_TYPES,
+  ANNOUNCEMENT_STATUSES,
+} from '../config/constants.js';
 
 const weatherSnapshotSchema = new Schema(
   {
@@ -27,6 +30,11 @@ const announcementSchema = new Schema(
     },
     authorTelegramId: { type: Number, required: true },
     authorUsername: { type: String, default: null },
+    activityType: {
+      type: String,
+      enum: ACTIVITY_TYPES,
+      default: null,
+    },
     startAt: { type: Date, required: true },
     timezone: { type: String, required: true },
     distance: { type: String, required: true },
