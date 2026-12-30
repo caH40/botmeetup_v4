@@ -3,7 +3,6 @@ import type { Context } from 'telegraf';
 import type { InlineKeyboardMarkup } from 'telegraf/types';
 
 import {
-  ACTIVITY_TYPES,
   DEFAULT_ACTIVITY_TYPE,
   DRAFT_TTL_HOURS,
   type ActivityType,
@@ -27,8 +26,10 @@ import {
   type WeatherForecastLean,
 } from '../services/weather.js';
 import {
+  getActivityOptionGroup,
   getActivityDistanceOptions,
   getActivitySpeedOptions,
+  getCommunityActivityTypes,
   isActivityType,
   normalizeActivityType,
 } from '../utils/activity.js';
@@ -300,8 +301,16 @@ async function showMenu(ctx: Context, draft: DraftLean): Promise<void> {
   await clearPreviewMessage(ctx, draft);
 
   if (!selectedActivityType(draft.activityType)) {
-    await showActivityTypePrompt(ctx, draft, false);
-    return;
+    const community = await getCommunity(draft.communityId);
+    const allowedTypes = getCommunityActivityTypes(community);
+
+    if (allowedTypes.length === 1) {
+      await saveDraftFields(draft._id, { activityType: allowedTypes[0] });
+      draft.activityType = allowedTypes[0];
+    } else {
+      await showActivityTypePrompt(ctx, draft, false, allowedTypes);
+      return;
+    }
   }
 
   const title = draft.editingAnnouncementId ? t.menuTitleEditing : t.menuTitle;
@@ -428,10 +437,11 @@ function buildSpeedKeyboard(activityType: ActivityType): InlineKeyboardMarkup {
 
 function buildActivityTypeKeyboard(
   currentType: ActivityType | null,
+  allowedTypes: readonly ActivityType[],
   includeBack = true
 ): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
-    ACTIVITY_TYPES.map((type) => ({
+    allowedTypes.map((type) => ({
       text: `${activityTypeLabel(type)}${type === currentType ? ' ✅' : ''}`,
       callback_data: `${CB.setActivityTypePrefix}${type}`,
     })),
@@ -448,13 +458,18 @@ function buildActivityTypeKeyboard(
 async function showActivityTypePrompt(
   ctx: Context,
   draft: DraftLean,
-  includeBack: boolean
+  includeBack: boolean,
+  allowedTypes: readonly ActivityType[]
 ): Promise<void> {
   await showOptions(
     ctx,
     draft,
     t.activityTypeTitle,
-    buildActivityTypeKeyboard(selectedActivityType(draft.activityType), includeBack)
+    buildActivityTypeKeyboard(
+      selectedActivityType(draft.activityType),
+      allowedTypes,
+      includeBack
+    )
   );
 }
 
@@ -737,7 +752,8 @@ async function handleActivityTypeOptions(ctx: Context): Promise<string | null> {
   await showActivityTypePrompt(
     ctx,
     found.draft,
-    selectedActivityType(found.draft.activityType) !== null
+    selectedActivityType(found.draft.activityType) !== null,
+    getCommunityActivityTypes(found.community)
   );
 
   return null;
@@ -751,21 +767,24 @@ async function handleSetActivityType(ctx: Context): Promise<string | null> {
     return t.draftNotFound;
   }
 
-  if (!isActivityType(value)) {
+  const allowedTypes = getCommunityActivityTypes(found.community);
+
+  if (!isActivityType(value) || !allowedTypes.includes(value)) {
     return t.notActual;
   }
 
   const currentType = selectedActivityType(found.draft.activityType);
-  const resetPace = (currentType === 'run') !== (value === 'run');
+  const currentGroup = currentType ? getActivityOptionGroup(currentType) : 'cycling';
+  const resetOptions = currentGroup !== getActivityOptionGroup(value);
 
   if (value !== currentType) {
     await saveDraftFields(found.draft._id, {
       activityType: value,
-      ...(resetPace ? { distance: null, speed: null } : {}),
+      ...(resetOptions ? { distance: null, speed: null } : {}),
     });
     found.draft.activityType = value;
 
-    if (resetPace) {
+    if (resetOptions) {
       found.draft.distance = null;
       found.draft.speed = null;
     }
@@ -974,6 +993,13 @@ async function handleSummary(ctx: Context): Promise<string | null> {
   }
 
   const { draft, community } = found;
+
+  const selectedType = selectedActivityType(draft.activityType);
+
+  if (!selectedType || !getCommunityActivityTypes(community).includes(selectedType)) {
+    return t.activityTypeNotAllowed;
+  }
+
   const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;
 
   if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoFileId) {
@@ -1075,6 +1101,12 @@ async function handlePublish(ctx: Context): Promise<string | null> {
 
   if (missing.length) {
     return t.missingFields(missing.join(', '));
+  }
+
+  const selectedType = selectedActivityType(draft.activityType);
+
+  if (!selectedType || !getCommunityActivityTypes(community).includes(selectedType)) {
+    return t.activityTypeNotAllowed;
   }
 
   const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;

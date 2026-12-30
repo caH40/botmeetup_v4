@@ -276,6 +276,29 @@ button:disabled {
   outline-offset: -1px;
 }
 
+.activity-type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.activity-type-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--secondary-bg);
+  cursor: pointer;
+}
+
+.activity-type-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--button);
+}
+
 .city-search-row {
   display: flex;
   gap: 8px;

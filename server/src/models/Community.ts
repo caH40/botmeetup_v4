@@ -1,5 +1,7 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 
+import { ACTIVITY_TYPES } from '../config/constants.js';
+
 const citySchema = new Schema(
   {
     name: { type: String, required: true },
@@ -27,6 +29,10 @@ const communitySchema = new Schema(
     ownerTelegramId: { type: Number, required: true, index: true },
     city: { type: citySchema, default: null },
     timezone: { type: String, default: null },
+    activityTypes: {
+      type: [{ type: String, enum: ACTIVITY_TYPES }],
+      default: () => [...ACTIVITY_TYPES],
+    },
     keys: { type: keysSchema, default: () => ({}) },
     keysUpdatedAt: { type: Date, default: null },
     isActive: { type: Boolean, default: true },

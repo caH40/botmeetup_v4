@@ -41,7 +41,7 @@ export const SPEED_OPTIONS = [
   '40км/ч',
 ] as const;
 
-export const ACTIVITY_TYPES = ['road', 'mtb', 'gravel', 'run'] as const;
+export const ACTIVITY_TYPES = ['road', 'mtb', 'gravel', 'run', 'hiking'] as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
@@ -68,6 +68,28 @@ export const RUN_PACE_OPTIONS = [
   '7:00/км',
   '7:30/км',
   '8:00/км',
+] as const;
+
+export const HIKING_DISTANCE_OPTIONS = [
+  '5км',
+  '10км',
+  '15км',
+  '20км',
+  '30км',
+  '40км',
+  '50км',
+  '100км',
+] as const;
+
+export const HIKING_SPEED_OPTIONS = [
+  '2км/ч',
+  '2,5км/ч',
+  '3км/ч',
+  '3,5км/ч',
+  '4км/ч',
+  '4,5км/ч',
+  '5км/ч',
+  '6км/ч',
 ] as const;
 
 export const POLL_OPTIONS = ['Участвую!', 'Не участвую!', 'Ищу возможность!'] as const;

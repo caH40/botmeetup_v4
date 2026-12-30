@@ -3,6 +3,7 @@ import { getInitData } from '../utils/telegram';
 export type Coords = { lat: number; lon: number };
 export type City = { name: string; lat: number; lon: number };
 export type Entity = 'start' | 'weather';
+export type ActivityType = 'road' | 'mtb' | 'gravel' | 'run' | 'hiking';
 
 export type Place = {
   id?: string;
@@ -32,6 +33,7 @@ export type CommunitySettings = {
   channelUsername: string | null;
   city: City | null;
   timezone: string | null;
+  activityTypes: ActivityType[];
   keys: CommunityKeys;
   effectiveKeys: CommunityKeys;
   keysUpdatedAt: string | null;
@@ -156,7 +158,7 @@ export async function getCommunitySettings(
 
 export async function updateCommunityBasic(
   communityId: string,
-  payload: { city?: City; timezone?: string }
+  payload: { city?: City; timezone?: string; activityTypes?: ActivityType[] }
 ): Promise<CommunitySettings> {
   const data = await request<{ community: CommunitySettings }>(
     `/api/mini-app/settings/community/${encodeURIComponent(communityId)}`,

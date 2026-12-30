@@ -3,7 +3,11 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import { env } from '../../config/env.js';
-import { DRAFT_TTL_HOURS } from '../../config/constants.js';
+import {
+  ACTIVITY_TYPES,
+  DRAFT_TTL_HOURS,
+  type ActivityType,
+} from '../../config/constants.js';
 import { CommunityModel, type Community } from '../../models/Community.js';
 import { DraftModel } from '../../models/Draft.js';
 import { PlaceModel } from '../../models/Place.js';
@@ -13,6 +17,7 @@ import { forwardGeocode, reverseGeocode } from '../../services/geocoder.js';
 import { checkOpenWeatherKey } from '../../services/openWeather.js';
 import { upsertPlace } from '../../services/places.js';
 import { refreshDraftMenuById } from '../../bot/rideon.js';
+import { getCommunityActivityTypes } from '../../utils/activity.js';
 import { isValidCoords } from '../../utils/coords.js';
 import { shouldMirrorWeatherPlace } from '../../utils/draftPlaces.js';
 import { HttpError, isObjectIdString } from '../../utils/http.js';
@@ -76,6 +81,7 @@ function communitySettingsDto(community: CommunityLean) {
         }
       : null,
     timezone: community.timezone ?? null,
+    activityTypes: getCommunityActivityTypes(community),
     keys: {
       yandexMapsApiKey: keys.own.yandexMapsApiKey,
       yandexGeocoderApiKey: keys.own.yandexGeocoderApiKey,
@@ -194,10 +200,15 @@ const updateCommunitySchema = z
       })
       .optional(),
     timezone: z.string().trim().min(1).max(80).optional(),
+    activityTypes: z.array(z.enum(ACTIVITY_TYPES)).min(1).optional(),
   })
-  .refine((body) => body.city !== undefined || body.timezone !== undefined, {
-    message: 'Нет изменений',
-  });
+  .refine(
+    (body) =>
+      body.city !== undefined ||
+      body.timezone !== undefined ||
+      body.activityTypes !== undefined,
+    { message: 'Нет изменений' }
+  );
 
 miniAppRouter.patch('/settings/community/:id', async (req, res) => {
   const user = requireTelegramUser(req);
@@ -210,7 +221,7 @@ miniAppRouter.patch('/settings/community/:id', async (req, res) => {
   const communityId = String(req.params.id ?? '');
   await getOwnedCommunity(communityId, user.id);
 
-  const { city, timezone } = parsedBody.data;
+  const { city, timezone, activityTypes } = parsedBody.data;
 
   if (city && !isValidCoords(city.lat, city.lon)) {
     throw new HttpError(400, 'Некорректные координаты города');
@@ -233,6 +244,7 @@ miniAppRouter.patch('/settings/community/:id', async (req, res) => {
   const update: {
     city?: { name: string; lat: number; lon: number };
     timezone?: string;
+    activityTypes?: ActivityType[];
   } = {};
 
   if (city) {
@@ -241,6 +253,12 @@ miniAppRouter.patch('/settings/community/:id', async (req, res) => {
 
   if (nextTimezone) {
     update.timezone = nextTimezone;
+  }
+
+  if (activityTypes) {
+    update.activityTypes = ACTIVITY_TYPES.filter((type) =>
+      activityTypes.includes(type)
+    );
   }
 
   const updated = await CommunityModel.findOneAndUpdate(

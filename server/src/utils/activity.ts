@@ -2,6 +2,8 @@ import {
   ACTIVITY_TYPES,
   DEFAULT_ACTIVITY_TYPE,
   DISTANCE_OPTIONS,
+  HIKING_DISTANCE_OPTIONS,
+  HIKING_SPEED_OPTIONS,
   RUN_DISTANCE_OPTIONS,
   RUN_PACE_OPTIONS,
   SPEED_OPTIONS,
@@ -19,10 +21,60 @@ export function normalizeActivityType(value: unknown): ActivityType {
   return isActivityType(value) ? value : DEFAULT_ACTIVITY_TYPE;
 }
 
+export type ActivityOptionGroup = 'cycling' | 'run' | 'hiking';
+
+export function getActivityOptionGroup(type: ActivityType): ActivityOptionGroup {
+  if (type === 'run') {
+    return 'run';
+  }
+
+  if (type === 'hiking') {
+    return 'hiking';
+  }
+
+  return 'cycling';
+}
+
 export function getActivityDistanceOptions(type: ActivityType) {
-  return type === 'run' ? RUN_DISTANCE_OPTIONS : DISTANCE_OPTIONS;
+  if (type === 'run') {
+    return RUN_DISTANCE_OPTIONS;
+  }
+
+  if (type === 'hiking') {
+    return HIKING_DISTANCE_OPTIONS;
+  }
+
+  return DISTANCE_OPTIONS;
 }
 
 export function getActivitySpeedOptions(type: ActivityType) {
-  return type === 'run' ? RUN_PACE_OPTIONS : SPEED_OPTIONS;
+  if (type === 'run') {
+    return RUN_PACE_OPTIONS;
+  }
+
+  if (type === 'hiking') {
+    return HIKING_SPEED_OPTIONS;
+  }
+
+  return SPEED_OPTIONS;
+}
+
+type CommunityActivityTypes = {
+  activityTypes?: unknown;
+};
+
+export function getCommunityActivityTypes(
+  community: CommunityActivityTypes | null | undefined
+): ActivityType[] {
+  if (!community || !Array.isArray(community.activityTypes)) {
+    return [...ACTIVITY_TYPES];
+  }
+
+  const selected = new Set(community.activityTypes.filter(isActivityType));
+
+  if (!selected.size) {
+    return [...ACTIVITY_TYPES];
+  }
+
+  return ACTIVITY_TYPES.filter((type) => selected.has(type));
 }

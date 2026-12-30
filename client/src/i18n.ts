@@ -28,6 +28,18 @@ export const ui = {
     cityNotSet: 'Город не указан',
     basicSection: 'Основное',
     keysSection: 'Ключи',
+    activityTypesSection: 'Типы активностей в канале',
+    activityTypesHint:
+      'Отметьте один или несколько типов — в /rideon будут доступны только они. Если выбран один тип, он подставится автоматически.',
+    activityTypes: {
+      road: 'Шоссе',
+      mtb: 'МТБ',
+      gravel: 'Гревел',
+      run: 'Бег',
+      hiking: 'Хайкинг',
+    },
+    activityTypesNeedOne: 'Выберите хотя бы один тип активности.',
+    saveActivityTypes: 'Сохранить типы',
     city: 'Город',
     cityPlaceholder: 'Например, Пятигорск',
     find: 'Найти',

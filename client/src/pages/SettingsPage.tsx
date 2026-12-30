@@ -8,6 +8,7 @@ import {
   updateCommunityKeys,
   type City,
   type CityResult,
+  type ActivityType,
   type CommunityKeys,
   type CommunitySettings,
 } from '../api/client';
@@ -28,6 +29,14 @@ const EMPTY_KEY_INPUTS: Record<KeyField, string> = {
   yandexGeocoderApiKey: '',
   openWeatherApiKey: '',
 };
+
+const ACTIVITY_TYPE_ORDER: ActivityType[] = [
+  'road',
+  'mtb',
+  'gravel',
+  'run',
+  'hiking',
+];
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -105,6 +114,8 @@ export default function SettingsPage() {
     ...EMPTY_KEY_INPUTS,
   });
   const [savingKeys, setSavingKeys] = useState(false);
+  const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
+  const [savingActivityTypes, setSavingActivityTypes] = useState(false);
 
   const timezoneOptions = useMemo(() => getTimezoneOptions(timezone), [timezone]);
 
@@ -119,6 +130,7 @@ export default function SettingsPage() {
     setCityQuery('');
     setCityResults([]);
     setKeyInputs({ ...EMPTY_KEY_INPUTS });
+    setActivityTypes(community.activityTypes ?? []);
   };
 
   const applyUpdated = (community: CommunitySettings): void => {
@@ -128,6 +140,7 @@ export default function SettingsPage() {
     );
     setPickedCity(community.city);
     setTimezone(community.timezone ?? '');
+    setActivityTypes(community.activityTypes ?? []);
   };
 
   useEffect(() => {
@@ -198,6 +211,7 @@ export default function SettingsPage() {
     setPickedCity(null);
     setTimezone('');
     setKeyInputs({ ...EMPTY_KEY_INPUTS });
+    setActivityTypes([]);
   };
 
   const handleCitySearch = async (): Promise<void> => {
@@ -309,6 +323,39 @@ export default function SettingsPage() {
       setError(getErrorMessage(requestError));
     } finally {
       setSavingKeys(false);
+    }
+  };
+
+  const toggleActivityType = (type: ActivityType): void => {
+    setActivityTypes((current) =>
+      current.includes(type)
+        ? current.filter((item) => item !== type)
+        : [...current, type]
+    );
+  };
+
+  const saveActivityTypes = async (): Promise<void> => {
+    if (!selected || savingActivityTypes) {
+      return;
+    }
+
+    if (!activityTypes.length) {
+      setError(ui.settings.activityTypesNeedOne);
+      return;
+    }
+
+    setSavingActivityTypes(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const updated = await updateCommunityBasic(selected.id, { activityTypes });
+      applyUpdated(updated);
+      setNotice(ui.settings.saved);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setSavingActivityTypes(false);
     }
   };
 
@@ -510,6 +557,35 @@ export default function SettingsPage() {
               }
             >
               {savingKeys ? ui.common.saving : ui.settings.saveKeys}
+            </button>
+          </section>
+
+          <section className="settings-section">
+            <h2>{ui.settings.activityTypesSection}</h2>
+            <p className="hint">{ui.settings.activityTypesHint}</p>
+
+            <div className="activity-type-list">
+              {ACTIVITY_TYPE_ORDER.map((type) => (
+                <label className="activity-type-option" key={type}>
+                  <input
+                    type="checkbox"
+                    checked={activityTypes.includes(type)}
+                    onChange={() => toggleActivityType(type)}
+                  />
+                  <span>{ui.settings.activityTypes[type]}</span>
+                </label>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => {
+                void saveActivityTypes();
+              }}
+              disabled={savingActivityTypes || activityTypes.length === 0}
+            >
+              {savingActivityTypes ? ui.common.saving : ui.settings.saveActivityTypes}
             </button>
           </section>
 
