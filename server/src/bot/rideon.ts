@@ -159,7 +159,7 @@ async function getCommunity(id: Types.ObjectId): Promise<ReadyCommunity | null> 
 }
 
 function withCheck(label: string, filled: boolean): string {
-  return filled ? `${label} ✔️` : label;
+  return filled ? `${label} ✅` : label;
 }
 
 function activityTypeLabel(type: ActivityType): string {
@@ -432,7 +432,7 @@ function buildActivityTypeKeyboard(
 ): InlineKeyboardMarkup {
   const rows: InlineKeyboardMarkup['inline_keyboard'] = chunk(
     ACTIVITY_TYPES.map((type) => ({
-      text: `${activityTypeLabel(type)}${type === currentType ? ' ✔️' : ''}`,
+      text: `${activityTypeLabel(type)}${type === currentType ? ' ✅' : ''}`,
       callback_data: `${CB.setActivityTypePrefix}${type}`,
     })),
     2

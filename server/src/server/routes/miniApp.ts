@@ -14,6 +14,7 @@ import { checkOpenWeatherKey } from '../../services/openWeather.js';
 import { upsertPlace } from '../../services/places.js';
 import { refreshDraftMenuById } from '../../bot/rideon.js';
 import { isValidCoords } from '../../utils/coords.js';
+import { shouldMirrorWeatherPlace } from '../../utils/draftPlaces.js';
 import { HttpError, isObjectIdString } from '../../utils/http.js';
 import { encryptSecret } from '../../utils/secrets.js';
 import {
@@ -546,14 +547,21 @@ miniAppRouter.post('/draft/place', async (req, res) => {
     createdByTelegramId: user.id,
   });
 
-  const placeField =
-    entity === 'start' ? { startPlaceId: place._id } : { weatherPlaceId: place._id };
+  const placeFields =
+    entity === 'start'
+      ? {
+          startPlaceId: place._id,
+          ...(shouldMirrorWeatherPlace(entity, draft)
+            ? { weatherPlaceId: place._id }
+            : {}),
+        }
+      : { weatherPlaceId: place._id };
 
   await DraftModel.updateOne(
     { _id: draft._id },
     {
       $set: {
-        ...placeField,
+        ...placeFields,
         expiresAt: new Date(Date.now() + DRAFT_TTL_HOURS * 60 * 60 * 1000),
       },
     }
