@@ -127,16 +127,11 @@ async function clearEditListMessages(
 function actionableFilter(
   userId: number,
   now: Date
-): {
-  authorTelegramId: number;
-  $or: Array<Record<string, unknown>>;
-} {
+) {
   return {
     authorTelegramId: userId,
-    $or: [
-      { status: 'cancelled' },
-      { status: 'published', startAt: { $gt: now } },
-    ],
+    status: { $in: ['cancelled', 'published'] as const },
+    startAt: { $gt: now },
   };
 }
 
