@@ -8,6 +8,7 @@ import { UserModel } from '../models/User.js';
 import { isAdminStatus } from '../services/communityAccess.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import { buildPublicUrl } from '../utils/url.js';
+import { registerEdit } from './edit.js';
 import { bot } from './instance.js';
 import { handleRideonDraftInput, registerRideon } from './rideon.js';
 import { registerRideonDiscussion } from './rideonDiscussion.js';
@@ -159,8 +160,9 @@ bot.command('settings', async (ctx) => {
 });
 
 registerRideon();
+registerEdit();
 
-for (const commandName of ['edit', 'moderate'] as const) {
+for (const commandName of ['moderate'] as const) {
   bot.command(commandName, async (ctx) => {
     if (ctx.from) {
       await setPendingAction(ctx.from.id, null);

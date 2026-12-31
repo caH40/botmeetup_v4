@@ -156,7 +156,7 @@ async function createWeatherMessage(args: {
   );
 }
 
-async function createTrackMessage(args: {
+export async function createTrackMessage(args: {
   discussionChatId: number;
   discussionMessageId: number;
   announcement: AnnouncementLean;

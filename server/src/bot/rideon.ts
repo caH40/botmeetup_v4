@@ -18,6 +18,15 @@ import { PlaceModel, type Place } from '../models/Place.js';
 import { UserModel } from '../models/User.js';
 import { buildAnnouncementCaption } from '../services/announcementCaption.js';
 import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
+import {
+  countParticipants,
+  getAnnouncementCaption,
+  type AnnouncementLean,
+} from '../services/announcementViews.js';
+import {
+  updateAnnouncementChannelCaption,
+  updateAnnouncementWeatherMessage,
+} from '../services/announcementUpdates.js';
 import { checkChannelMembership } from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
 import { createTrackFromGpx, promoteTrackMedia } from '../services/track.js';
@@ -44,7 +53,14 @@ import {
   isActivityType,
   normalizeActivityType,
 } from '../utils/activity.js';
-import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
+import {
+  buildStartAt,
+  getDateOptions,
+  getTimeOptions,
+  isStartPassed,
+  toLocalDate,
+  toLocalTime,
+} from '../utils/time.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
 import { GpxParseError } from '../utils/gpx.js';
@@ -54,8 +70,9 @@ import {
 } from '../utils/storageKeys.js';
 import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
 import { downloadTelegramFile } from '../utils/telegramFile.js';
-import { sendTelegramPhoto } from '../utils/telegramPhoto.js';
+import { editTelegramPhoto, sendTelegramPhoto } from '../utils/telegramPhoto.js';
 import { bot } from './instance.js';
+import { createTrackMessage } from './rideonDiscussion.js';
 
 const dictionary = getDictionary();
 const t = dictionary.bot.rideon;
@@ -562,6 +579,7 @@ function buildDraftCaption(args: {
   weatherPlace: PlaceLean;
   username: string;
   weather: WeatherForecastLean | null;
+  pollQuantity?: number;
 }): string {
   return buildAnnouncementCaption({
     activityType: selectedActivityType(args.draft.activityType) ?? undefined,
@@ -573,7 +591,7 @@ function buildDraftCaption(args: {
     startPlace: args.startPlace,
     weatherPlace: args.weatherPlace,
     leader: `@${args.username}`,
-    pollQuantity: 0,
+    pollQuantity: args.pollQuantity ?? 0,
     weather: weatherForecastToCaption(args.weather),
   });
 }
@@ -657,6 +675,87 @@ async function startDraft(
     { $set: { lastCommunityId: community._id } }
   );
   await showMenu(ctx, draft);
+}
+
+export async function startEditingDraft(
+  ctx: Context,
+  announcementId: string
+): Promise<string | null> {
+  const from = ctx.from;
+  const chatId = chatIdOf(ctx);
+
+  if (
+    !from ||
+    !chatId ||
+    !Types.ObjectId.isValid(announcementId)
+  ) {
+    return dictionary.bot.edit.unavailable;
+  }
+
+  const announcement = await AnnouncementModel.findOne({
+    _id: announcementId,
+    authorTelegramId: from.id,
+    status: 'published',
+    startAt: { $gt: new Date() },
+  }).lean<AnnouncementLean>();
+
+  if (!announcement) {
+    return dictionary.bot.edit.unavailable;
+  }
+
+  const community = await getCommunity(announcement.communityId);
+
+  if (!community) {
+    return dictionary.bot.edit.unavailable;
+  }
+
+  if (!getCommunityKeys(community).canCreateAnnouncement) {
+    return t.setupMissing;
+  }
+
+  const oldDraft = await DraftModel.findOne({ telegramUserId: from.id }).lean<DraftLean>();
+
+  if (oldDraft) {
+    await deleteMessageSafe(ctx, chatId, oldDraft.menuMessageId);
+    await deleteMessageSafe(ctx, chatId, oldDraft.previewMessageId);
+    await DraftModel.deleteOne({ _id: oldDraft._id });
+  }
+
+  const allowedTypes = getCommunityActivityTypes(community);
+  const initialType =
+    isActivityType(announcement.activityType) &&
+    allowedTypes.includes(announcement.activityType)
+      ? announcement.activityType
+      : null;
+  const created = await DraftModel.create({
+    telegramUserId: from.id,
+    communityId: community._id,
+    activityType: initialType,
+    date: toLocalDate(announcement.startAt, community.timezone),
+    time: toLocalTime(announcement.startAt, community.timezone),
+    distance: announcement.distance,
+    speed: announcement.speed,
+    description: announcement.description,
+    photoKey: announcement.photoKey,
+    trackId: announcement.trackId ?? null,
+    startPlaceId: announcement.startPlaceId,
+    weatherPlaceId: announcement.weatherPlaceId,
+    editingAnnouncementId: announcement._id,
+    menuMessageId: callbackMessageId(ctx),
+  });
+  const draft = await DraftModel.findOne({ _id: created._id }).lean<DraftLean>();
+
+  if (!draft) {
+    return t.notActual;
+  }
+
+  await UserModel.updateOne(
+    { telegramId: from.id },
+    { $set: { lastCommunityId: community._id } }
+  );
+  await showMenu(ctx, draft);
+
+  return null;
 }
 
 async function handleCommunitySelection(ctx: Context): Promise<string | null> {
@@ -1069,6 +1168,9 @@ async function handleSummary(ctx: Context): Promise<string | null> {
 
   const weatherResult = await tryGetWeather(community, places.weatherPlace, startAt);
   const weather = weatherResult.weather;
+  const pollQuantity = draft.editingAnnouncementId
+    ? await countParticipants(draft.editingAnnouncementId)
+    : 0;
   const caption = buildDraftCaption({
     draft,
     community,
@@ -1077,6 +1179,7 @@ async function handleSummary(ctx: Context): Promise<string | null> {
     weatherPlace: places.weatherPlace,
     username: from.username,
     weather,
+    pollQuantity,
   });
 
   if (caption.length > MAX_CAPTION_LENGTH) {
@@ -1098,7 +1201,10 @@ async function handleSummary(ctx: Context): Promise<string | null> {
         replyMarkup: {
           inline_keyboard: [
             [
-              { text: t.buttonPublish, callback_data: CB.publish },
+              {
+                text: draft.editingAnnouncementId ? t.buttonSaveChanges : t.buttonPublish,
+                callback_data: CB.publish,
+              },
               { text: t.buttonEdit, callback_data: CB.previewEdit },
             ],
           ],
@@ -1141,6 +1247,221 @@ async function handlePreviewEdit(ctx: Context): Promise<string | null> {
   return null;
 }
 
+async function saveEditedAnnouncement(args: {
+  ctx: Context;
+  from: { id: number; username: string };
+  draft: DraftLean;
+  community: ReadyCommunity;
+  existing: AnnouncementLean;
+  startAt: Date;
+  weather: WeatherForecastLean | null;
+  quotaExceeded: boolean;
+}): Promise<string | null> {
+  const { ctx, from, draft, community, existing, startAt, weather, quotaExceeded } = args;
+  const photoKey = draft.photoKey!;
+  const photoChanged = photoKey !== existing.photoKey;
+  const nextTrackId = draft.trackId ?? null;
+  const trackChanged = String(nextTrackId ?? '') !== String(existing.trackId ?? '');
+  let nextPhotoKey = existing.photoKey;
+  let photo: Buffer | null = null;
+  let createdPublicPhotoKey: string | null = null;
+
+  try {
+    if (photoChanged) {
+      photo = await getStorageObject(photoKey);
+      nextPhotoKey = publicAnnouncementPhotoStorageKey(String(draft._id));
+      createdPublicPhotoKey =
+        nextPhotoKey !== existing.photoKey ? nextPhotoKey : null;
+      await putStorageObject({
+        key: nextPhotoKey,
+        body: photo,
+        contentType: 'image/jpeg',
+        cacheControl: PUBLIC_CACHE_CONTROL,
+      });
+    }
+
+    if (trackChanged && nextTrackId) {
+      await promoteTrackMedia(nextTrackId);
+    }
+  } catch (error) {
+    logError('Не удалось подготовить медиа для изменения объявления:', error);
+
+    if (createdPublicPhotoKey) {
+      await deleteStorageObject(createdPublicPhotoKey).catch((cleanupError: unknown) =>
+        logError('Не удалось удалить новое фото после ошибки:', cleanupError)
+      );
+    }
+
+    return t.editError;
+  }
+
+  const update: Record<string, unknown> = {
+    authorUsername: from.username,
+    activityType: normalizeActivityType(draft.activityType),
+    trackId: nextTrackId,
+    startAt,
+    timezone: community.timezone,
+    distance: draft.distance!,
+    speed: draft.speed!,
+    description: draft.description,
+    photoKey: nextPhotoKey,
+    startPlaceId: draft.startPlaceId!,
+    weatherPlaceId: draft.weatherPlaceId!,
+    weather: buildWeatherSnapshot(weather),
+  };
+
+  if (trackChanged) {
+    update.trackMessageId = null;
+  }
+
+  let updated: AnnouncementLean | null;
+
+  try {
+    updated = await AnnouncementModel.findOneAndUpdate(
+      {
+        _id: existing._id,
+        authorTelegramId: from.id,
+        status: 'published',
+        startAt: { $gt: new Date() },
+      },
+      { $set: update },
+      { returnDocument: 'after' }
+    ).lean<AnnouncementLean>();
+  } catch (error) {
+    logError('Не удалось сохранить изменённое объявление:', error);
+
+    if (createdPublicPhotoKey) {
+      await deleteStorageObject(createdPublicPhotoKey).catch((cleanupError: unknown) =>
+        logError('Не удалось удалить новое фото после ошибки:', cleanupError)
+      );
+    }
+
+    return t.editError;
+  }
+
+  if (!updated) {
+    if (createdPublicPhotoKey) {
+      await deleteStorageObject(createdPublicPhotoKey).catch((cleanupError: unknown) =>
+        logError('Не удалось удалить новое фото после ошибки:', cleanupError)
+      );
+    }
+
+    return dictionary.bot.edit.unavailable;
+  }
+
+  try {
+    if (photoChanged) {
+      const caption = await getAnnouncementCaption(updated);
+
+      try {
+        await withTelegramRetry(() =>
+          editTelegramPhoto({
+            chatId: community.channelId,
+            messageId: existing.channelMessageId,
+            photo: photo!,
+            filename: 'photo.jpg',
+            contentType: 'image/jpeg',
+            caption,
+            parseMode: 'HTML',
+          })
+        );
+      } catch (error) {
+        if (!isMessageNotModified(error)) {
+          throw error;
+        }
+      }
+    } else {
+      await updateAnnouncementChannelCaption(existing._id);
+    }
+  } catch (error) {
+    logError('Не удалось обновить сообщение объявления в канале:', error);
+    return t.editError;
+  }
+
+  await updateAnnouncementWeatherMessage(existing._id).catch((error: unknown) =>
+    logError('Не удалось обновить сообщение о погоде:', error)
+  );
+
+  if (trackChanged) {
+    let trackMessageSent = false;
+
+    if (updated.trackId && updated.discussionMessageId) {
+      try {
+        await createTrackMessage({
+          discussionChatId: community.discussionChatId,
+          discussionMessageId: updated.discussionMessageId,
+          announcement: updated,
+        });
+        trackMessageSent = true;
+      } catch (error) {
+        logError('Не удалось отправить новое сообщение с треком:', error);
+      }
+    }
+
+    if (
+      existing.trackMessageId &&
+      (!updated.trackId || trackMessageSent)
+    ) {
+      await bot.telegram
+        .deleteMessage(community.discussionChatId, existing.trackMessageId)
+        .catch((error: unknown) =>
+          logError('Не удалось удалить старое сообщение с треком:', error)
+        );
+    }
+  }
+
+  if (photoChanged) {
+    const keysToDelete = new Set([photoKey]);
+
+    if (existing.photoKey !== nextPhotoKey) {
+      keysToDelete.add(existing.photoKey);
+    }
+
+    for (const key of keysToDelete) {
+      await deleteStorageObject(key).catch((error: unknown) =>
+        logError('Не удалось удалить старое фото после изменения:', error)
+      );
+    }
+  }
+
+  const chatId = chatIdOf(ctx);
+
+  if (chatId) {
+    const messageIds = new Set<number>();
+
+    if (draft.menuMessageId) messageIds.add(draft.menuMessageId);
+    if (draft.previewMessageId) messageIds.add(draft.previewMessageId);
+
+    const callbackMessage = callbackMessageId(ctx);
+
+    if (callbackMessage) messageIds.add(callbackMessage);
+
+    for (const messageId of messageIds) {
+      await deleteMessageSafe(ctx, chatId, messageId);
+    }
+  }
+
+  await DraftModel.deleteOne({ _id: draft._id }).catch((error: unknown) =>
+    logError('Не удалось удалить черновик после изменения:', error)
+  );
+
+  const channelLabel = community.channelUsername
+    ? ` в @${community.channelUsername}`
+    : '';
+
+  await ctx.telegram
+    .sendMessage(from.id, t.edited(channelLabel))
+    .catch((error: unknown) =>
+      logError('Не удалось отправить подтверждение изменения:', error)
+    );
+
+  if (quotaExceeded) {
+    await ctx.reply(t.weatherQuotaExceeded).catch(() => undefined);
+  }
+
+  return null;
+}
+
 async function handlePublish(ctx: Context): Promise<string | null> {
   const from = ctx.from;
   const found = await findDraftAndCommunity(ctx);
@@ -1176,9 +1497,27 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     return t.setupMissing;
   }
 
+  let existing: AnnouncementLean | null = null;
+
+  if (draft.editingAnnouncementId) {
+    existing = await AnnouncementModel.findOne({
+      _id: draft.editingAnnouncementId,
+      authorTelegramId: from.id,
+      communityId: community._id,
+    }).lean<AnnouncementLean>();
+
+    if (
+      !existing ||
+      existing.status !== 'published' ||
+      existing.startAt.getTime() <= Date.now()
+    ) {
+      return dictionary.bot.edit.unavailable;
+    }
+  }
+
   const isOwner = community.ownerTelegramId === from.id;
 
-  if (!isOwner) {
+  if (!existing && !isOwner) {
     const count = await countUserAnnouncementsToday(from.id, community.timezone);
 
     if (count >= env.MAX_ANNOUNCEMENTS_PER_DAY) {
@@ -1200,6 +1539,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
 
   const weatherResult = await tryGetWeather(community, places.weatherPlace, startAt);
   const weather = weatherResult.weather;
+  const pollQuantity = existing ? await countParticipants(existing._id) : 0;
   const caption = buildDraftCaption({
     draft,
     community,
@@ -1208,10 +1548,24 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     weatherPlace: places.weatherPlace,
     username: from.username,
     weather,
+    pollQuantity,
   });
 
   if (caption.length > MAX_CAPTION_LENGTH) {
     return t.captionTooLong;
+  }
+
+  if (existing) {
+    return saveEditedAnnouncement({
+      ctx,
+      from: { id: from.id, username: from.username },
+      draft,
+      community,
+      existing,
+      startAt,
+      weather,
+      quotaExceeded: weatherResult.quotaExceeded,
+    });
   }
 
   const chatId = chatIdOf(ctx);

@@ -37,6 +37,7 @@ export type AnnouncementCaptionInput = {
   pollQuantity: number;
   weather?: WeatherForCaption | null;
   now?: Date;
+  cancelled?: boolean;
 };
 
 export function getPlaceLabel(
@@ -132,7 +133,13 @@ export function buildAnnouncementCaption(input: AnnouncementCaptionInput): strin
   const weatherLink = getYandexMapLink(input.weatherPlace.coords);
   const weatherText = formatWeatherInline(input.weather);
 
-  const lines = [description];
+  const lines: string[] = [];
+
+  if (input.cancelled) {
+    lines.push(`<b>${t.cancelledBanner}</b>`, '');
+  }
+
+  lines.push(description);
 
   if (activityLabel) {
     lines.push(`<b>Тип активности:</b> ${escapeHtml(activityLabel)};`);

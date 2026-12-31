@@ -87,6 +87,7 @@ export const ru = {
       buttonTrack: 'Трек',
       buttonSummary: 'Сводные данные',
       buttonPublish: 'Опубликовать',
+      buttonSaveChanges: 'Сохранить изменения',
       buttonEdit: 'Редактировать',
       missingFields: (fields: string): string => `Заполните поля: ${fields}`,
       draftNotFound: 'Черновик не найден. Начните заново: /rideon.',
@@ -127,6 +128,11 @@ export const ru = {
       previewError: 'Не удалось показать предпросмотр. Попробуйте ещё раз.',
       published: (channelLabel: string): string =>
         `Объявление опубликовано${channelLabel}.`,
+      edited: (channelLabel: string): string =>
+        `Изменения сохранены${channelLabel}.`,
+      editError: 'Не удалось сохранить изменения. Попробуйте ещё раз.',
+      editUnavailable: 'Объявление уже недоступно для редактирования.',
+      cancelledBanner: 'Заезд отменён',
       pollQuestion: 'Кто участвует в заезде?',
       pollQuestionRun: 'Кто участвует в пробежке?',
       pollQuestionHiking: 'Кто участвует в хайкинге?',
@@ -135,6 +141,37 @@ export const ru = {
       lateVote: (name: string): string =>
         `${name}, вы опоздали с голосованием — старт уже состоялся!`,
       participantFallback: 'Участник',
+    },
+    edit: {
+      noAnnouncements: 'У вас нет объявлений для редактирования или удаления.',
+      cardTitle: (number: number): string => `Объявление №${number}`,
+      singleTitle: 'Объявление',
+      community: 'Канал',
+      activityType: 'Тип активности',
+      startDate: 'Дата старта',
+      startTime: 'Время старта',
+      distance: 'Дистанция',
+      status: 'Статус',
+      statusPublished: 'Активно',
+      statusCancelled: 'Отменено',
+      buttonEdit: '✏️ Редактировать',
+      buttonCancel: '❌ Отменить',
+      buttonDelete: '🗑 Удалить',
+      back: 'Назад',
+      cancelConfirm: 'Отменить объявление?',
+      cancelConfirmHint:
+        'Опрос будет остановлен, а в канале появится пометка «Заезд отменён».',
+      cancelConfirmButton: 'Да, отменить',
+      deleteConfirm: 'Удалить объявление?',
+      deleteConfirmHint:
+        'Сообщения объявления будут удалены из канала и обсуждения. Действие необратимо.',
+      deleteConfirmButton: 'Да, удалить',
+      cancelled: 'Объявление отменено.',
+      deleted: 'Объявление удалено.',
+      deletedWithWarnings:
+        'Объявление удалено, но не все сообщения удалось удалить из Telegram.',
+      unavailable: 'Объявление не найдено или уже недоступно для этого действия.',
+      actionError: 'Не удалось выполнить действие. Попробуйте ещё раз.',
     },
   },
 } as const;

@@ -23,6 +23,44 @@ export type SendTelegramPhotoArgs = {
   replyMarkup?: unknown;
 };
 
+export type EditTelegramPhotoArgs = Omit<SendTelegramPhotoArgs, 'replyToMessageId'> & {
+  messageId: number;
+};
+
+async function postTelegramPhotoForm(
+  method: 'sendPhoto' | 'editMessageMedia',
+  form: FormData
+): Promise<{ message_id: number }> {
+  const proxyUrl = normalizeProxyUrl(env.PROXY);
+  const agent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
+  const response = await axios.post<TelegramResponse>(
+    `https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`,
+    form,
+    {
+      headers: form.getHeaders(),
+      ...(agent ? { httpsAgent: agent } : {}),
+      proxy: false,
+      timeout: 60_000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+      validateStatus: () => true,
+    }
+  );
+
+  if (!response.data.ok || !response.data.result) {
+    const error = new Error(`Telegram ${method} failed`) as Error & {
+      response?: { error_code?: number; description?: string };
+    };
+    error.response = {
+      error_code: response.data.error_code ?? response.status,
+      description: response.data.description,
+    };
+    throw error;
+  }
+
+  return response.data.result;
+}
+
 /**
  * Загружает фото в Telegram через axios. Штатный multipart-запрос Telegraf
  * через прокси зависает и обрывается с ECONNRESET; этот путь работает стабильно.
@@ -53,32 +91,37 @@ export async function sendTelegramPhoto(
     form.append('reply_markup', JSON.stringify(args.replyMarkup));
   }
 
-  const proxyUrl = normalizeProxyUrl(env.PROXY);
-  const agent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
-  const response = await axios.post<TelegramResponse>(
-    `https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`,
-    form,
-    {
-      headers: form.getHeaders(),
-      ...(agent ? { httpsAgent: agent } : {}),
-      proxy: false,
-      timeout: 60_000,
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
-      validateStatus: () => true,
-    }
-  );
+  return postTelegramPhotoForm('sendPhoto', form);
+}
 
-  if (!response.data.ok || !response.data.result) {
-    const error = new Error('Telegram sendPhoto failed') as Error & {
-      response?: { error_code?: number; description?: string };
-    };
-    error.response = {
-      error_code: response.data.error_code ?? response.status,
-      description: response.data.description,
-    };
-    throw error;
+export async function editTelegramPhoto(
+  args: EditTelegramPhotoArgs
+): Promise<{ message_id: number }> {
+  const form = new FormData();
+  const media: Record<string, string> = {
+    type: 'photo',
+    media: 'attach://photo',
+  };
+
+  if (args.caption !== undefined) {
+    media.caption = args.caption;
   }
 
-  return response.data.result;
+  if (args.parseMode) {
+    media.parse_mode = args.parseMode;
+  }
+
+  form.append('chat_id', String(args.chatId));
+  form.append('message_id', String(args.messageId));
+  form.append('media', JSON.stringify(media));
+  form.append('photo', args.photo, {
+    filename: args.filename ?? 'photo.png',
+    contentType: args.contentType ?? 'image/png',
+  });
+
+  if (args.replyMarkup !== undefined) {
+    form.append('reply_markup', JSON.stringify(args.replyMarkup));
+  }
+
+  return postTelegramPhotoForm('editMessageMedia', form);
 }

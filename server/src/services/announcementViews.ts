@@ -67,6 +67,7 @@ export async function getAnnouncementCaption(
       : 'Организатор',
     pollQuantity,
     weather,
+    cancelled: announcement.status === 'cancelled',
   });
 }
 

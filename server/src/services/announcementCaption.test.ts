@@ -85,6 +85,23 @@ describe('buildAnnouncementCaption', () => {
     expect(caption).toContain('Темп:</b> 5:30/км;');
   });
 
+  it('добавляет пометку об отмене', () => {
+    const caption = buildAnnouncementCaption({
+      startAt,
+      timezone: 'Europe/Moscow',
+      description: 'Покатушка',
+      distance: '60км',
+      speed: '25км/ч',
+      startPlace,
+      weatherPlace,
+      leader: '@leader',
+      pollQuantity: 0,
+      cancelled: true,
+    });
+
+    expect(caption.startsWith('<b>Заезд отменён</b>\n\n')).toBe(true);
+  });
+
   it('экранирует HTML в пользовательском описании', () => {
     const caption = buildAnnouncementCaption({
       startAt,
