@@ -6,24 +6,16 @@ import type { InlineKeyboardMarkup } from 'telegraf/types';
 import { getDictionary } from '../i18n/index.js';
 import { AnnouncementModel, type Announcement } from '../models/Announcement.js';
 import { CommunityModel, type Community } from '../models/Community.js';
-import { PollModel } from '../models/Poll.js';
-import { TrackModel } from '../models/Track.js';
 import { UserModel } from '../models/User.js';
-import { getAnnouncementCaption } from '../services/announcementViews.js';
-import { withCancelledRibbon } from '../services/cancelledAnnouncementPhoto.js';
 import {
-  deleteStorageObject,
-  getStorageObject,
-  putStorageObject,
-  PUBLIC_CACHE_CONTROL,
-} from '../services/storage.js';
+  cancelAnnouncementRecord,
+  deleteAnnouncementRecord,
+} from '../services/announcementActions.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import { isActivityType } from '../utils/activity.js';
 import { escapeHtml } from '../utils/html.js';
 import { isObjectIdString } from '../utils/http.js';
-import { cancelledAnnouncementPhotoStorageKey } from '../utils/storageKeys.js';
-import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
-import { editTelegramPhoto } from '../utils/telegramPhoto.js';
+import { describeTelegramError } from '../utils/telegramError.js';
 import { bot } from './instance.js';
 import { startEditingDraft } from './rideon.js';
 
@@ -259,89 +251,13 @@ async function cancelAnnouncement(
   announcementId: string,
   userId: number
 ): Promise<boolean> {
-  const now = new Date();
-  const updated = await AnnouncementModel.findOneAndUpdate(
-    {
-      _id: announcementId,
-      authorTelegramId: userId,
-      status: 'published',
-      startAt: { $gt: now },
-    },
-    {
-      $set: {
-        status: 'cancelled',
-        cancelledAt: now,
-        cancelledBy: userId,
-      },
-    },
-    { returnDocument: 'after' }
-  ).lean<AnnouncementLean>();
+  const updated = await cancelAnnouncementRecord(
+    { _id: announcementId, authorTelegramId: userId },
+    userId
+  );
 
   if (!updated) {
     return false;
-  }
-
-  try {
-    const community = await CommunityModel.findById(updated.communityId).lean<CommunityLean>();
-
-    if (!community) {
-      throw new Error('Сообщество объявления не найдено');
-    }
-
-    const caption = await getAnnouncementCaption(updated);
-    const sourcePhoto = await getStorageObject(updated.photoKey);
-    const photo = await withCancelledRibbon(sourcePhoto);
-    const cancelledPhotoKey = cancelledAnnouncementPhotoStorageKey(String(updated._id));
-
-    await putStorageObject({
-      key: cancelledPhotoKey,
-      body: photo,
-      contentType: 'image/jpeg',
-      cacheControl: PUBLIC_CACHE_CONTROL,
-    });
-
-    try {
-      await withTelegramRetry(() =>
-        editTelegramPhoto({
-          chatId: community.channelId,
-          messageId: updated.channelMessageId,
-          photo,
-          filename: 'cancelled.jpg',
-          contentType: 'image/jpeg',
-          caption,
-          parseMode: 'HTML',
-        })
-      );
-    } catch (error) {
-      await deleteStorageObject(cancelledPhotoKey).catch((cleanupError: unknown) =>
-        logError('Не удалось удалить фото после ошибки отмены:', cleanupError)
-      );
-      throw error;
-    }
-
-    await AnnouncementModel.updateOne(
-      { _id: updated._id },
-      { $set: { cancelledPhotoKey } }
-    ).catch((error: unknown) =>
-      logError('Не удалось сохранить ключ фото отменённого объявления:', error)
-    );
-  } catch (error) {
-    await AnnouncementModel.updateOne(
-      { _id: updated._id, status: 'cancelled' },
-      { $set: { status: 'published', cancelledAt: null, cancelledBy: null } }
-    );
-    throw error;
-  }
-
-  const poll = await PollModel.findOne({ announcementId: updated._id }).lean();
-  const pollChatId = poll?.chatId;
-
-  if (poll?.messageId && pollChatId) {
-    await withTelegramRetry(() =>
-      bot.telegram.stopPoll(pollChatId, poll.messageId!)
-    ).catch((error: unknown) =>
-      logError('Не удалось остановить опрос после отмены объявления:', error)
-    );
   }
 
   await editCardMessage(ctx, t.cancelled, { inline_keyboard: [] }).catch(
@@ -357,109 +273,18 @@ async function deleteAnnouncement(
   announcementId: string,
   userId: number
 ): Promise<boolean> {
-  const now = new Date();
-  const filter = {
-    _id: announcementId,
-    ...actionableFilter(userId, now),
-  };
-  const updated = await AnnouncementModel.findOneAndUpdate(
-    filter,
-    {
-      $set: {
-        status: 'deleted',
-        deletedAt: now,
-        deletedBy: userId,
-      },
-    },
-    { returnDocument: 'after' }
-  ).lean<AnnouncementLean>();
-
-  if (!updated) {
-    return false;
-  }
-
-  const community = await CommunityModel.findById(updated.communityId).lean<CommunityLean>();
-  const poll = await PollModel.findOne({ announcementId: updated._id }).lean();
-  const targets = new Map<string, { chatId: number; messageId: number }>();
-  const addTarget = (chatId: unknown, messageId: unknown): void => {
-    if (typeof chatId !== 'number' || typeof messageId !== 'number') {
-      return;
-    }
-
-    targets.set(`${chatId}:${messageId}`, { chatId, messageId });
-  };
-
-  addTarget(community?.channelId, updated.channelMessageId);
-
-  if (community) {
-    addTarget(community.discussionChatId, updated.discussionMessageId);
-    addTarget(community.discussionChatId, updated.weatherMessageId);
-    addTarget(community.discussionChatId, updated.trackMessageId);
-  }
-
-  addTarget(poll?.chatId ?? community?.discussionChatId, poll?.messageId);
-
-  let failures = 0;
-
-  for (const target of targets.values()) {
-    try {
-      await withTelegramRetry(() =>
-        bot.telegram.deleteMessage(target.chatId, target.messageId)
-      );
-    } catch (error) {
-      if (!isMessageNotFound(error)) {
-        failures += 1;
-        logError('Не удалось удалить сообщение объявления:', error);
-      }
-    }
-  }
-
-  const deleteStorageKeys = async (keys: string[]): Promise<void> => {
-    for (const key of new Set(keys)) {
-      try {
-        await deleteStorageObject(key);
-      } catch (error) {
-        failures += 1;
-        logError('Не удалось удалить файл объявления:', error);
-      }
-    }
-  };
-
-  await deleteStorageKeys(
-    [updated.photoKey, updated.cancelledPhotoKey].filter(
-      (key): key is string => typeof key === 'string' && key.length > 0
-    )
+  const result = await deleteAnnouncementRecord(
+    { _id: announcementId, ...actionableFilter(userId, new Date()) },
+    userId
   );
 
-  if (updated.trackId) {
-    try {
-      const trackUsedElsewhere = await AnnouncementModel.exists({
-        _id: { $ne: updated._id },
-        trackId: updated.trackId,
-        status: { $ne: 'deleted' },
-      });
-
-      if (!trackUsedElsewhere) {
-        const track = await TrackModel.findById(updated.trackId).lean();
-
-        if (track) {
-          const failuresBeforeTrack = failures;
-          await deleteStorageKeys([track.gpxKey, track.imageKey]);
-
-          if (failures === failuresBeforeTrack) {
-            await TrackModel.deleteOne({ _id: track._id });
-          }
-        }
-      }
-    } catch (error) {
-      failures += 1;
-      logError('Не удалось удалить трек объявления:', error);
-    }
+  if (!result) {
+    return false;
   }
 
   await editCardMessage(
     ctx,
-    failures > 0 ? t.deletedWithWarnings : t.deleted,
+    result.failures > 0 ? t.deletedWithWarnings : t.deleted,
     { inline_keyboard: [] }
   ).catch((error: unknown) =>
     logError('Не удалось показать подтверждение удаления объявления:', error)
@@ -467,7 +292,6 @@ async function deleteAnnouncement(
 
   return true;
 }
-
 async function runCallback(
   ctx: Context,
   handler: () => Promise<string | null | void>

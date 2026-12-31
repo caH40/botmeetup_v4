@@ -68,7 +68,9 @@ Telegram-бот и Telegram Mini App для анонсов велосипедн�
   планировщика.
 - `server/src/server/app.ts` — Express app, публичные маршруты, раздача SPA и единый error handler.
 - `server/src/bot/index.ts` — middleware, команды `/start`, `/help`, `/addchannel`, `/settings`;
-  заглушки `/edit` и `/moderate`.
+  регистрирует `/rideon`, `/edit` и `/moderate`.
+- `server/src/bot/edit.ts` — свои объявления автора; `server/src/bot/moderate.ts` — модерация
+  владельцем; общие отмена/удаление — `server/src/services/announcementActions.ts`.
 - `server/src/bot/rideon.ts` — самый крупный файл (~1600 строк): мастер создания объявления,
   callback-кнопки, ввод фото/описания/трека, предпросмотр и публикация.
 - `server/src/bot/rideonDiscussion.ts` — обработка автопересылки в группе, опрос, сообщения о
@@ -384,11 +386,8 @@ ESLint — recommended для JS и TypeScript; неиспользуемые п�
 
 Не принимай перечисленное ниже за готовое:
 
-- `/edit` и `/moderate` в `bot/index.ts` — только команды-заглушки. Редактирования, отмены,
-  удаления, модерации, уведомлений авторам и списков объявлений пока нет. Поля
-  `Announcement.cancelledAt`, `deletedAt`, `finishedAt`, статусы `cancelled`/`deleted`,
-  `Draft.editingAnnouncementId` и модель `Template` — задел; код их не заполняет (выставляется
-  только `finished` планировщиком).
+- `/moderate` не редактирует чужие объявления: доступны отмена `published` до старта,
+  удаление любого не удалённого объявления и уведомление автора.
 - Шаблоны реализованы через завершённые `Announcement` (последние 10, фильтр по типу
   активности, скрытие через `User.hiddenTemplateAnnouncementIds`); `Template` не используется.
 - Лимит «до 5 сообществ» из ТЗ в коде не enforced. Механизма деактивации сообщества

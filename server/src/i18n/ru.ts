@@ -206,5 +206,42 @@ export const ru = {
       unavailable: 'Объявление не найдено или уже недоступно для этого действия.',
       actionError: 'Не удалось выполнить действие. Попробуйте ещё раз.',
     },
+    moderate: {
+      noCommunities: 'У вас нет сообществ, где вы владелец канала.',
+      chooseCommunity: 'Выберите сообщество для модерации:',
+      accessDenied: 'Не удалось подтвердить права владельца канала. Модерация недоступна.',
+      accessError: 'Не удалось проверить права владельца канала. Попробуйте позже.',
+      noAnnouncements: 'В этом канале пока нет объявлений.',
+      listTitle: (title: string): string => `Объявления канала «${title}»:`,
+      listHint: 'Выберите объявление для действий:',
+      page: (page: number, total: number): string => `Страница ${page} из ${total}`,
+      cardTitle: 'Объявление',
+      author: 'Автор',
+      statusPublished: 'Активно',
+      statusCancelled: 'Отменено',
+      statusFinished: 'Завершено',
+      backToList: '⬅️ К списку',
+      backToCommunities: '⬅️ К сообществам',
+      cancelButton: '❌ Отменить',
+      deleteButton: '🗑 Удалить',
+      cancelConfirm: 'Отменить объявление?',
+      cancelConfirmHint:
+        'Опрос будет остановлен, а подпись и фото в канале получат отметку об отмене.',
+      cancelConfirmButton: 'Да, отменить',
+      deleteConfirm: 'Удалить объявление?',
+      deleteConfirmHint:
+        'Сообщения, фото и файлы трека будут удалены. Действие необратимо.',
+      deleteConfirmButton: 'Да, удалить',
+      cancelled: 'Объявление отменено.',
+      deleted: 'Объявление удалено.',
+      deletedWithWarnings:
+        'Объявление удалено, но не все сообщения или файлы удалось удалить.',
+      unavailable: 'Объявление не найдено или уже недоступно.',
+      actionError: 'Не удалось выполнить действие. Попробуйте ещё раз.',
+      cancelNotification: (title: string): string =>
+        `Владелец сообщества отменил ваше объявление в канале «${title}».`,
+      deleteNotification: (title: string): string =>
+        `Владелец сообщества удалил ваше объявление в канале «${title}».`,
+    },
   },
 } as const;
