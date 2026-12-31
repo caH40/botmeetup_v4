@@ -58,3 +58,35 @@ export async function checkCommunityChannelOwner(
     return 'error';
   }
 }
+
+/**
+ * Проверяет, что Telegram всё ещё связывает канал с группой из записи сообщества
+ * и что бот остаётся администратором этой группы.
+ */
+export async function checkCommunityDiscussionLink(
+  community: Pick<Community, 'channelId' | 'discussionChatId'>,
+  botId: number
+): Promise<boolean> {
+  try {
+    const [channel, botMember] = await Promise.all([
+      bot.telegram.getChat(community.channelId),
+      bot.telegram.getChatMember(community.discussionChatId, botId),
+    ]);
+
+    if (channel.type !== 'channel') {
+      return false;
+    }
+
+    return (
+      channel.linked_chat_id === community.discussionChatId &&
+      isAdminStatus(botMember.status)
+    );
+  } catch (error) {
+    console.error(
+      'Не удалось проверить привязку группы обсуждения:',
+      error instanceof Error ? error.name : 'unknown'
+    );
+
+    return false;
+  }
+}

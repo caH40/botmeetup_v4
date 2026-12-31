@@ -294,17 +294,55 @@ bot.on('message', async (ctx, next) => {
       return;
     }
 
-    const existingCommunity = await CommunityModel.exists({
-      $or: [{ channelId: chat.id }, { discussionChatId: linkedChatId }],
-    });
+    const title =
+      chat.title?.trim() || (chat.username ? `@${chat.username}` : 'Канал');
 
-    if (existingCommunity) {
-      await ctx.reply(dictionary.bot.addChannelAlreadyRegistered);
+    const existingByChannel = await CommunityModel.findOne({ channelId: chat.id }).lean();
+    const existingByGroup = await CommunityModel.findOne({
+      discussionChatId: linkedChatId,
+    }).lean();
+
+    if (existingByChannel) {
+      if (
+        existingByGroup &&
+        String(existingByGroup._id) !== String(existingByChannel._id)
+      ) {
+        await ctx.reply(dictionary.bot.addChannelGroupAlreadyRegistered);
+        return;
+      }
+
+      if (existingByChannel.ownerTelegramId !== from.id) {
+        await ctx.reply(dictionary.bot.addChannelAlreadyRegistered);
+        return;
+      }
+
+      if (existingByChannel.discussionChatId === linkedChatId) {
+        await ctx.reply(dictionary.bot.addChannelAlreadyRegistered);
+        return;
+      }
+
+      await CommunityModel.updateOne(
+        { _id: existingByChannel._id, ownerTelegramId: from.id },
+        { $set: { discussionChatId: linkedChatId } }
+      );
+
+      await setPendingAction(from.id, null);
+
+      const url = buildPublicUrl('/mini-app/settings', {
+        community: String(existingByChannel._id),
+      });
+
+      await ctx.reply(
+        dictionary.bot.addChannelGroupUpdated(title),
+        { reply_markup: settingsKeyboard(url) }
+      );
       return;
     }
 
-    const title =
-      chat.title?.trim() || (chat.username ? `@${chat.username}` : 'Канал');
+    if (existingByGroup) {
+      await ctx.reply(dictionary.bot.addChannelGroupAlreadyRegistered);
+      return;
+    }
 
     const community = await CommunityModel.create({
       title,

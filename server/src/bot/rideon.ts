@@ -27,7 +27,10 @@ import {
   updateAnnouncementChannelCaption,
   updateAnnouncementWeatherMessage,
 } from '../services/announcementUpdates.js';
-import { checkChannelMembership } from '../services/communityAccess.js';
+import {
+  checkChannelMembership,
+  checkCommunityDiscussionLink,
+} from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
 import { createTrackFromGpx, promoteTrackMedia } from '../services/track.js';
 import { SharedQuotaExceededError } from '../services/sharedQuota.js';
@@ -779,7 +782,9 @@ async function handleCommunitySelection(ctx: Context): Promise<string | null> {
     return t.notActual;
   }
 
-  const subscribed = await checkChannelMembership(community.channelId, from.id);
+  const subscribedPromise = checkChannelMembership(community.channelId, from.id);
+  const discussionLinkPromise = checkCommunityDiscussionLink(community, ctx.botInfo.id);
+  const subscribed = await subscribedPromise;
 
   if (!subscribed) {
     return t.noChannels;
@@ -798,6 +803,12 @@ async function handleCommunitySelection(ctx: Context): Promise<string | null> {
     if (count >= env.MAX_ANNOUNCEMENTS_PER_DAY) {
       return t.limitReached(env.MAX_ANNOUNCEMENTS_PER_DAY);
     }
+  }
+
+  const discussionLinked = await discussionLinkPromise;
+
+  if (!discussionLinked) {
+    return t.discussionUnavailable;
   }
 
   await startDraft(ctx, from.id, readyCommunity);
