@@ -102,7 +102,18 @@ bot.help(async (ctx) => {
     await setPendingAction(from.id, null);
   }
 
-  await ctx.reply(dictionary.bot.help);
+  await ctx.reply(dictionary.bot.help, {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          {
+            text: dictionary.bot.helpGuideButton,
+            url: buildPublicUrl('/mini-app/guide.html'),
+          },
+        ],
+      ],
+    },
+  });
 });
 
 bot.command('addchannel', async (ctx) => {

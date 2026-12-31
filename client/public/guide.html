@@ -1,0 +1,2164 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="Пошаговая инструкция по Meetup: создание объявлений, участие в заездах и подключение собственного канала."
+    >
+    <title>Meetup — инструкция по боту</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f1f5ee;
+        --bg-glow: #e2eee2;
+        --surface: #fffdf8;
+        --surface-alt: #f3f7f1;
+        --surface-strong: #ffffff;
+        --ink: #15291f;
+        --muted: #566d61;
+        --line: #d8e3d9;
+        --brand: #17644f;
+        --brand-deep: #0b3e31;
+        --brand-soft: #e0f1e8;
+        --step-bg: #17644f;
+        --accent: #d99a32;
+        --accent-soft: #fff3d9;
+        --danger: #a94337;
+        --danger-soft: #fdebe8;
+        --code-bg: #edf3ed;
+        --shadow: 0 22px 60px rgba(23, 68, 51, 0.09);
+        --radius-xl: 28px;
+        --radius: 18px;
+        --radius-sm: 12px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0e1713;
+          --bg-glow: #14281f;
+          --surface: #15231d;
+          --surface-alt: #1a2c24;
+          --surface-strong: #1c2f27;
+          --ink: #e8f1ec;
+          --muted: #9db4a9;
+          --line: #2a4035;
+          --brand: #73d3b1;
+          --brand-deep: #a6efd7;
+          --brand-soft: #193c2e;
+          --accent: #f0c16a;
+          --accent-soft: #3a2e18;
+          --danger: #ff9c8f;
+          --danger-soft: #3b211c;
+          --code-bg: #20352b;
+          --shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(circle at 0 0, var(--bg-glow), transparent 38rem),
+          var(--bg);
+        color: var(--ink);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+          sans-serif;
+        font-size: 16px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--brand);
+        text-underline-offset: 0.18em;
+        text-decoration-thickness: 0.08em;
+      }
+
+      a:hover {
+        color: var(--brand-deep);
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 6px;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: clamp(27px, 3.2vw, 38px);
+        line-height: 1.14;
+        letter-spacing: -0.03em;
+      }
+
+      h3 {
+        margin: 30px 0 12px;
+        font-size: 21px;
+        line-height: 1.3;
+        letter-spacing: -0.015em;
+      }
+
+      p {
+        margin-bottom: 14px;
+      }
+
+      code {
+        padding: 0.08em 0.36em;
+        border-radius: 0.4em;
+        background: var(--code-bg);
+        color: var(--ink);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.9em;
+      }
+
+      .shell {
+        width: min(1220px, calc(100% - 40px));
+        margin-inline: auto;
+      }
+
+      .skip-link {
+        position: absolute;
+        z-index: 100;
+        top: -80px;
+        left: 16px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #123b2f;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .skip-link:focus {
+        top: 12px;
+      }
+
+      .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 22px 0 64px;
+        color: #f4fff9;
+        background:
+          radial-gradient(circle at 90% 6%, rgba(242, 181, 75, 0.35), transparent 24rem),
+          linear-gradient(135deg, #0d382d 0%, #155440 55%, #1c6a51 100%);
+      }
+
+      .hero::before {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+        background-size: 24px 24px;
+        mask-image: linear-gradient(to bottom, black, transparent 70%);
+        content: '';
+        pointer-events: none;
+      }
+
+      .hero__top,
+      .hero__grid {
+        position: relative;
+        z-index: 1;
+      }
+
+      .hero__top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #ffffff;
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: 0.01em;
+        text-decoration: none;
+      }
+
+      .brand:hover {
+        color: #ffffff;
+      }
+
+      .hero__meta {
+        color: rgba(236, 255, 247, 0.68);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-align: right;
+        text-transform: uppercase;
+      }
+
+      .hero__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.16fr) minmax(320px, 0.84fr);
+        gap: 34px;
+        align-items: center;
+        padding-top: 64px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        color: #ffd68a;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .hero h1 {
+        max-width: 780px;
+        margin: 0 0 18px;
+        font-size: clamp(38px, 5.6vw, 70px);
+        font-weight: 850;
+        line-height: 1.02;
+        letter-spacing: -0.055em;
+      }
+
+      .hero__accent {
+        color: #ffd486;
+      }
+
+      .hero__lead {
+        max-width: 680px;
+        margin: 0;
+        color: rgba(238, 255, 247, 0.8);
+        font-size: clamp(17px, 2vw, 20px);
+      }
+
+      .role-links {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        max-width: 720px;
+        margin-top: 28px;
+      }
+
+      .role-link {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 16px 18px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: var(--radius);
+        background: rgba(255, 255, 255, 0.1);
+        color: #ffffff;
+        text-decoration: none;
+        transition:
+          background 0.18s ease,
+          transform 0.18s ease;
+      }
+
+      .role-link:hover {
+        background: rgba(255, 255, 255, 0.17);
+        color: #ffffff;
+        transform: translateY(-2px);
+      }
+
+      .role-link > span:first-child {
+        font-size: 25px;
+        line-height: 1.1;
+      }
+
+      .role-link strong,
+      .role-link small {
+        display: block;
+      }
+
+      .role-link strong {
+        margin-bottom: 2px;
+        font-size: 16px;
+      }
+
+      .role-link small {
+        color: rgba(238, 255, 247, 0.68);
+        font-size: 13px;
+        line-height: 1.4;
+      }
+
+      .hero__art {
+        position: relative;
+        height: 340px;
+        min-width: 0;
+      }
+
+      .hero__route {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .float-card {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        border-radius: 14px;
+        background: rgba(6, 37, 29, 0.56);
+        box-shadow: 0 16px 30px rgba(0, 0, 0, 0.16);
+        color: #f5fff9;
+        font-size: 14px;
+        font-weight: 700;
+        backdrop-filter: blur(8px);
+        animation: float 7s ease-in-out infinite;
+      }
+
+      .float-card--start {
+        top: 25px;
+        left: 8px;
+      }
+
+      .float-card--ride {
+        top: 92px;
+        right: 4px;
+        animation-delay: -2s;
+      }
+
+      .float-card--weather {
+        bottom: 72px;
+        left: 4px;
+        animation-delay: -4s;
+      }
+
+      .float-card--poll {
+        right: 20px;
+        bottom: 16px;
+      }
+
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-7px);
+        }
+      }
+
+      .quick-strip {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: -32px;
+      }
+
+      .quick-link {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        color: var(--ink);
+        text-decoration: none;
+        transition:
+          border-color 0.18s ease,
+          transform 0.18s ease;
+      }
+
+      .quick-link:hover {
+        border-color: var(--brand);
+        color: var(--ink);
+        transform: translateY(-2px);
+      }
+
+      .quick-link > span:first-child {
+        font-size: 25px;
+        line-height: 1;
+      }
+
+      .quick-link strong,
+      .quick-link small {
+        display: block;
+      }
+
+      .quick-link small {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 252px minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+        margin-top: 30px;
+      }
+
+      .sidebar {
+        position: sticky;
+        top: 20px;
+        display: grid;
+        gap: 16px;
+      }
+
+      .toc {
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .toc__title {
+        margin: 0 0 8px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .toc ol {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .toc a {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 8px 10px;
+        border-radius: 10px;
+        color: var(--ink);
+        font-size: 14px;
+        line-height: 1.4;
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        background: var(--brand-soft);
+      }
+
+      .toc__num {
+        padding-top: 1px;
+        color: var(--brand);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+      }
+
+      .side-note {
+        padding: 16px;
+        border-radius: var(--radius);
+        background: var(--accent-soft);
+        color: var(--ink);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .side-note strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+
+      .level {
+        scroll-margin-top: 20px;
+        margin-bottom: 24px;
+        padding: clamp(22px, 4vw, 38px);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-xl);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .level__head {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        margin-bottom: 14px;
+      }
+
+      .level__icon {
+        display: grid;
+        flex: 0 0 auto;
+        width: 58px;
+        height: 58px;
+        place-items: center;
+        border-radius: 18px;
+        background: var(--brand-soft);
+        font-size: 29px;
+        line-height: 1;
+      }
+
+      .level__kicker {
+        display: inline-flex;
+        margin-bottom: 5px;
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .level__lead {
+        max-width: 800px;
+        margin-bottom: 22px;
+        color: var(--muted);
+        font-size: 17px;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 14px;
+        margin: 18px 0;
+      }
+
+      .card {
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-alt);
+      }
+
+      .card__icon {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 25px;
+        line-height: 1;
+      }
+
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 17px;
+      }
+
+      .card p:last-child {
+        margin-bottom: 0;
+      }
+
+      .card p {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .path {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin: 18px 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .path li {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-alt);
+      }
+
+      .path li:not(:last-child)::after {
+        position: absolute;
+        top: 50%;
+        right: -14px;
+        z-index: 1;
+        padding: 0 1px;
+        background: var(--surface);
+        color: var(--brand);
+        content: '→';
+        font-weight: 900;
+        transform: translateY(-50%);
+      }
+
+      .path__icon {
+        font-size: 25px;
+        line-height: 1.2;
+      }
+
+      .path small {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .steps {
+        display: grid;
+        gap: 12px;
+        margin: 18px 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: step;
+      }
+
+      .steps > li {
+        position: relative;
+        padding: 16px 18px 16px 66px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-alt);
+      }
+
+      .steps > li::before {
+        position: absolute;
+        top: 15px;
+        left: 18px;
+        display: grid;
+        width: 32px;
+        height: 32px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--step-bg);
+        color: #ffffff;
+        content: counter(step);
+        counter-increment: step;
+        font-size: 14px;
+        font-weight: 800;
+      }
+
+      .steps strong {
+        display: block;
+        margin-bottom: 2px;
+      }
+
+      .steps p {
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .steps p:last-child {
+        margin-bottom: 0;
+      }
+
+      .ticks {
+        display: grid;
+        gap: 8px;
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .ticks li {
+        position: relative;
+        padding-left: 24px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .ticks li::before {
+        position: absolute;
+        top: 0;
+        left: 0;
+        color: var(--brand);
+        content: '✓';
+        font-weight: 800;
+      }
+
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+        gap: 12px;
+        margin: 18px 0;
+      }
+
+      .field {
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-alt);
+      }
+
+      .field__top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+
+      .field h3 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .field__icon {
+        font-size: 21px;
+        line-height: 1.1;
+      }
+
+      .field p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        width: max-content;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .pill--optional {
+        background: var(--surface-strong);
+        color: var(--muted);
+      }
+
+      .callout {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        margin: 18px 0;
+        padding: 14px 16px;
+        border-left: 4px solid var(--brand);
+        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        background: var(--brand-soft);
+        font-size: 15px;
+      }
+
+      .callout > span:first-child {
+        flex: 0 0 auto;
+        font-size: 20px;
+        line-height: 1.35;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      .callout--warn {
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .callout--muted {
+        border-left-color: var(--muted);
+        background: var(--surface-alt);
+      }
+
+      .flow-line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 12px 0 18px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .flow-line code {
+        margin: 0 2px;
+      }
+
+      .cmd {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        margin: 0 2px;
+        padding: 4px 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--code-bg);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.9em;
+        font-weight: 700;
+        line-height: 1.5;
+        cursor: pointer;
+        vertical-align: baseline;
+      }
+
+      .cmd code {
+        padding: 0;
+        background: transparent;
+        font-weight: 700;
+      }
+
+      .cmd:hover {
+        border-color: var(--brand);
+        background: var(--brand-soft);
+      }
+
+      .cmd__icon {
+        color: var(--brand);
+        font-size: 0.86em;
+        font-weight: 800;
+      }
+
+      .cmd.is-copied {
+        border-color: var(--brand);
+        background: var(--brand-soft);
+      }
+
+      .table-wrap {
+        margin: 16px 0;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      th,
+      td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--surface-alt);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      td strong {
+        white-space: nowrap;
+      }
+
+      .num {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .faq {
+        margin: 10px 0;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface-alt);
+      }
+
+      .faq summary {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 14px 16px;
+        font-weight: 750;
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .faq summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq summary::after {
+        margin-left: auto;
+        color: var(--brand);
+        content: '+';
+        font-size: 23px;
+        line-height: 1;
+      }
+
+      .faq[open] summary::after {
+        content: '−';
+      }
+
+      .faq__body {
+        padding: 0 16px 16px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .faq__body p:last-child {
+        margin-bottom: 0;
+      }
+
+      .site-footer {
+        padding: 20px 0 42px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .site-footer .shell {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        justify-content: space-between;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+
+      @media (max-width: 1020px) {
+        .hero__grid {
+          grid-template-columns: 1fr;
+        }
+
+        .hero__art {
+          display: none;
+        }
+
+        .layout {
+          display: block;
+        }
+
+        .sidebar {
+          position: static;
+          margin-bottom: 20px;
+        }
+
+        .toc ol {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+
+        .toc a {
+          border: 1px solid var(--line);
+          background: var(--surface-alt);
+        }
+
+        .side-note {
+          display: none;
+        }
+      }
+
+      @media (max-width: 820px) {
+        .path {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .path li:not(:last-child)::after {
+          display: none;
+        }
+
+        .quick-strip {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .shell {
+          width: min(100% - 24px, 1220px);
+        }
+
+        .hero {
+          padding-top: 16px;
+          padding-bottom: 52px;
+        }
+
+        .hero__grid {
+          padding-top: 42px;
+        }
+
+        .hero__meta {
+          max-width: 150px;
+          font-size: 10px;
+        }
+
+        .role-links {
+          grid-template-columns: 1fr;
+        }
+
+        .level {
+          padding: 22px 16px;
+          border-radius: 22px;
+        }
+
+        .level__head {
+          gap: 12px;
+        }
+
+        .level__icon {
+          width: 48px;
+          height: 48px;
+          border-radius: 15px;
+          font-size: 24px;
+        }
+
+        .steps > li {
+          padding: 14px 14px 14px 52px;
+        }
+
+        .steps > li::before {
+          top: 14px;
+          left: 12px;
+          width: 28px;
+          height: 28px;
+          font-size: 13px;
+        }
+
+        .path {
+          grid-template-columns: 1fr;
+        }
+
+        th,
+        td {
+          padding: 10px 11px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+      @media print {
+        body {
+          background: #ffffff;
+          color: #000000;
+        }
+
+        .shell {
+          width: 100%;
+        }
+
+        .skip-link,
+        .sidebar,
+        .hero__art,
+        .quick-strip {
+          display: none;
+        }
+
+        .hero {
+          padding: 20px 0;
+          background: #ffffff;
+          color: #000000;
+        }
+
+        .hero__meta,
+        .hero__lead,
+        .role-link small {
+          color: #333333;
+        }
+
+        .role-link {
+          border-color: #aaaaaa;
+          background: #ffffff;
+          color: #000000;
+        }
+
+        .layout {
+          display: block;
+        }
+
+        .level {
+          box-shadow: none;
+          break-inside: avoid;
+          border-color: #aaaaaa;
+        }
+
+        .quick-link,
+        .toc {
+          box-shadow: none;
+        }
+
+        a {
+          color: #000000;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+    <header class="hero" id="top">
+      <div class="shell">
+        <div class="hero__top">
+          <a class="brand" href="#top">🚴 Meetup</a>
+          <span class="hero__meta">Инструкция · версия 4.7.8</span>
+        </div>
+
+        <div class="hero__grid">
+          <div>
+            <span class="eyebrow">Telegram-бот и Mini App</span>
+            <h1>От идеи до заезда —<br><span class="hero__accent">в несколько шагов</span></h1>
+            <p class="hero__lead">
+              Как создать объявление, проголосовать и найти трек — и как подключить бота
+              к своему каналу, чтобы анонсы не терялись в потоке сообщений.
+            </p>
+
+            <div class="role-links">
+              <a class="role-link" href="#participant">
+                <span aria-hidden="true">👤</span>
+                <span>
+                  <strong>Я обычный пользователь</strong>
+                  <small>Создать объявление, проголосовать, изменить своё</small>
+                </span>
+              </a>
+              <a class="role-link" href="#owner">
+                <span aria-hidden="true">📣</span>
+                <span>
+                  <strong>Я владелец канала</strong>
+                  <small>Подключить канал, выбрать город и типы активностей</small>
+                </span>
+              </a>
+            </div>
+          </div>
+
+          <div class="hero__art" aria-hidden="true">
+            <svg class="hero__route" viewBox="0 0 420 340" fill="none">
+              <path
+                d="M36 286C84 150 178 316 258 180C302 107 353 93 394 72"
+                stroke="rgba(255,255,255,.28)"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-dasharray="2 12"
+              />
+              <circle cx="36" cy="286" r="8" fill="#FFD486" />
+              <circle cx="208" cy="250" r="6" fill="#B7F1DA" />
+              <circle cx="394" cy="72" r="8" fill="#FFD486" />
+            </svg>
+            <span class="float-card float-card--start">📍 Старт</span>
+            <span class="float-card float-card--ride">🚴 Заезд</span>
+            <span class="float-card float-card--weather">⛅ +18°C</span>
+            <span class="float-card float-card--poll">📊 12 участников</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      <nav class="quick-strip" aria-label="Быстрые переходы">
+        <a class="quick-link" href="#rideon">
+          <span aria-hidden="true">🚴</span>
+          <span>
+            <strong>Создать объявление</strong>
+            <small>Команда /rideon</small>
+          </span>
+        </a>
+        <a class="quick-link" href="#owner">
+          <span aria-hidden="true">📣</span>
+          <span>
+            <strong>Подключить канал</strong>
+            <small>Команда /addchannel</small>
+          </span>
+        </a>
+        <a class="quick-link" href="#faq">
+          <span aria-hidden="true">🛠️</span>
+          <span>
+            <strong>Что-то не работает</strong>
+            <small>Частые вопросы и решения</small>
+          </span>
+        </a>
+      </nav>
+
+      <div class="layout">
+        <aside class="sidebar">
+          <nav class="toc" aria-label="Содержание инструкции">
+            <p class="toc__title">Содержание</p>
+            <ol>
+              <li><a href="#basics"><span class="toc__num">01</span>Как устроен бот</a></li>
+              <li><a href="#participant"><span class="toc__num">02</span>Обычный пользователь</a></li>
+              <li><a href="#owner"><span class="toc__num">03</span>Владелец канала</a></li>
+              <li><a href="#rideon"><span class="toc__num">04</span>Поля объявления</a></li>
+              <li><a href="#manage"><span class="toc__num">05</span>Изменить или удалить</a></li>
+              <li><a href="#reference"><span class="toc__num">06</span>Справочник и помощь</a></li>
+            </ol>
+          </nav>
+
+          <div class="side-note">
+            <strong>💡 Главное</strong>
+            Все команды работают в личном чате с ботом. Один бот может обслуживать несколько
+            независимых каналов.
+          </div>
+        </aside>
+
+        <main id="content">
+          <section class="level" id="basics" aria-labelledby="basics-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">🧭</div>
+              <div>
+                <span class="level__kicker">Уровень 1 · основы</span>
+                <h2 id="basics-title">Как устроен Meetup</h2>
+              </div>
+            </div>
+
+            <p class="level__lead">
+              Meetup — Telegram-бот для анонсов велосипедных заездов, пробежек и хайкинга.
+              Автор заполняет объявление в боте, а публикация появляется в канале сообщества
+              и в привязанной группе-обсуждении.
+            </p>
+
+            <div class="cards">
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">👤</span>
+                <h3>Участник</h3>
+                <p>
+                  Создаёт свои объявления, голосует в опросах, открывает треки и управляет
+                  своими публикациями через /edit.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">📣</span>
+                <h3>Владелец канала</h3>
+                <p>
+                  Подключает канал, выбирает город, таймзону и типы активностей, настраивает
+                  ключи. В своём сообществе не ограничен суточным лимитом.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">🤝</span>
+                <h3>Другие администраторы</h3>
+                <p>
+                  В боте они обычные пользователи. Подключить новый канал можно, только если
+                  вы администратор и канала, и связанной группы.
+                </p>
+              </article>
+            </div>
+
+            <h3>Путь объявления</h3>
+            <ol class="path">
+              <li>
+                <span class="path__icon" aria-hidden="true">✍️</span>
+                <strong>/rideon</strong>
+                <small>Автор заполняет объявление в личном чате с ботом.</small>
+              </li>
+              <li>
+                <span class="path__icon" aria-hidden="true">🗺️</span>
+                <strong>Mini App</strong>
+                <small>На карте выбираются место старта и место для погоды.</small>
+              </li>
+              <li>
+                <span class="path__icon" aria-hidden="true">📣</span>
+                <strong>Канал</strong>
+                <small>После предпросмотра публикуется пост с фото и подписью.</small>
+              </li>
+              <li>
+                <span class="path__icon" aria-hidden="true">💬</span>
+                <strong>Обсуждение</strong>
+                <small>Бот присылает опрос, погоду и, если есть, карту трека.</small>
+              </li>
+            </ol>
+
+            <div class="callout">
+              <span aria-hidden="true">💬</span>
+              <p>
+                Команды бота работают только в личном чате. В канале и группе появляются
+                публикации и сообщения, созданные ботом.
+              </p>
+            </div>
+          </section>
+
+          <section class="level" id="participant" aria-labelledby="participant-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">👤</div>
+              <div>
+                <span class="level__kicker">Уровень 2 · для всех</span>
+                <h2 id="participant-title">Обычному пользователю</h2>
+              </div>
+            </div>
+
+            <p class="level__lead">
+              Чтобы создать анонс, понадобятся подписка на канал сообщества и username
+              в Telegram. Откройте бота
+              <a href="https://t.me/MeetUpBikeBot">@MeetUpBikeBot</a> и отправьте
+              <button class="cmd" type="button" data-copy="/start">
+                <code>/start</code><span class="cmd__icon" aria-hidden="true">⧉</span>
+              </button>
+              .
+            </p>
+
+            <ol class="steps">
+              <li>
+                <strong>Подпишитесь на канал</strong>
+                <p>
+                  В список для создания объявления попадают только каналы, где вы состоите.
+                  Администратор и владелец канала тоже считаются участниками.
+                </p>
+              </li>
+              <li>
+                <strong>Откройте бота и проверьте @username</strong>
+                <p>
+                  В настройках Telegram у вас должен быть username — он попадёт в объявление
+                  как контакт организатора.
+                </p>
+              </li>
+              <li>
+                <strong>Отправьте /rideon</strong>
+                <p>
+                  Так бот начнёт создание объявления. Он покажет доступные каналы
+                  и предложит выбрать один из них.
+                </p>
+              </li>
+              <li>
+                <strong>Заполните карточку объявления</strong>
+                <p>
+                  Выберите тип активности, дату, время, дистанцию и скорость/темп. Затем
+                  откройте Mini App для места старта и места погоды, загрузите картинку
+                  и при желании добавьте описание и GPX-трек. Подробно все поля разобраны
+                  в <a href="#rideon">уровне 4</a>.
+                </p>
+              </li>
+              <li>
+                <strong>Проверьте предпросмотр</strong>
+                <p>
+                  Бот пришлёт карточку с фото и подписью. Если всё верно, нажмите
+                  «Опубликовать». Если нужно что-то поправить — «Редактировать».
+                </p>
+              </li>
+              <li>
+                <strong>Голосуйте и следите за обсуждением</strong>
+                <p>
+                  В привязанной группе бот создаст неанонимный опрос, сообщение о погоде
+                  и, если был загружен трек, ссылку на маршрут. Голос «Участвую!» учитывается
+                  в количестве участников.
+                </p>
+              </li>
+            </ol>
+
+            <div class="cards">
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">📊</span>
+                <h3>Опрос</h3>
+                <p>
+                  Варианты: «Участвую!», «Не участвую!», «Ищу возможность!». После старта
+                  голос уже не учитывается — бот напомнит об опоздании.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">🗺️</span>
+                <h3>Трек</h3>
+                <p>
+                  Кнопка «Открыть трек» ведёт на публичную карту Leaflet/OSM с параметрами
+                  маршрута и скачиванием GPX.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">✏️</span>
+                <h3>Своё объявление</h3>
+                <p>
+                  Изменить, отменить или удалить опубликованное объявление можно командой
+                  <code>/edit</code>. Подробности — в <a href="#manage">уровне 5</a>.
+                </p>
+              </article>
+            </div>
+
+            <div class="callout callout--warn">
+              <span aria-hidden="true">⏳</span>
+              <p>
+                Обычному пользователю доступно не более 2 объявлений в сутки суммарно по всем
+                каналам. Отменённые и удалённые объявления в лимит не входят.
+              </p>
+            </div>
+          </section>
+
+          <section class="level" id="owner" aria-labelledby="owner-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">📣</div>
+              <div>
+                <span class="level__kicker">Уровень 3 · свой канал</span>
+                <h2 id="owner-title">Подключение и настройка канала</h2>
+              </div>
+            </div>
+
+            <p class="level__lead">
+              Один бот обслуживает несколько сообществ. Ниже — путь с нуля: отдельный канал
+              для анонсов, техническая группа только для обсуждения, права бота и настройка
+              сообщества.
+            </p>
+
+            <h3>1. Создайте канал для анонсов</h3>
+            <p>
+              Если подходящего канала ещё нет, создайте отдельный канал именно для анонсов.
+              Не используйте для этого личный чат или общий чат сообщества.
+            </p>
+            <ol class="steps">
+              <li>
+                <strong>Создайте новый канал</strong>
+                <p>
+                  В меню Telegram выберите «Создать канал». Укажите название, описание
+                  и аватар. Приглашать подписчиков на этом шаге не обязательно — это можно
+                  сделать позже.
+                </p>
+              </li>
+              <li>
+                <strong>Выберите публичность канала</strong>
+                <p>
+                  Публичному каналу задайте <code>@username</code>. Приватный тоже
+                  поддерживается: при подключении бот попросит переслать ему любой пост
+                  из канала. Ссылку-приглашение вида <code>t.me/+…</code> бот не использует.
+                </p>
+              </li>
+              <li>
+                <strong>Опубликуйте первый пост</strong>
+                <p>
+                  Подойдёт вступительный пост или тестовый анонс. Для приватного канала он
+                  обязателен: именно по пересланному посту бот сможет найти канал.
+                </p>
+              </li>
+            </ol>
+
+            <h3>2. Создайте отдельную группу для обсуждения</h3>
+            <div class="callout">
+              <span aria-hidden="true">💬</span>
+              <p>
+                <strong>Группа — только вспомогательная.</strong> Она нужна для
+                автоматической пересылки поста, комментариев, опроса, сообщения о погоде
+                и карты трека. Не ведите там отдельную ленту анонсов: вся информация будет
+                структурирована в постах канала.
+              </p>
+            </div>
+            <ol class="steps">
+              <li>
+                <strong>Создайте новую группу</strong>
+                <p>
+                  Лучше создать новую группу, а не использовать существующий общий чат:
+                  в старом чате могут быть лишние сообщения и участники, а подписчики —
+                  запутаться. Дайте группе понятное название, например «Обсуждение
+                  анонсов …». <strong>Желательно сделать группу приватной:</strong> она
+                  нужна только для обсуждения постов канала и работы бота, а не как
+                  публичная площадка.
+                </p>
+              </li>
+              <li>
+                <strong>Не добавляйте в неё пользователей</strong>
+                <p>
+                  <strong>В группе нужен только бот.</strong> Подписчиков не нужно
+                  приглашать вручную — обсуждение открывается из поста канала. Владелец
+                  или администратор, который подключает канал, должен быть администратором
+                  группы: это техническое условие подключения и доступа к настройкам.
+                </p>
+              </li>
+            </ol>
+
+            <h3>3. Привяжите группу к каналу</h3>
+            <ol class="steps">
+              <li>
+                <strong>Откройте настройки канала</strong>
+                <p>
+                  В меню канала откройте «Управление каналом» → «Обсуждение». В разных
+                  клиентах Telegram пункт может называться <em>Discussion</em>.
+                </p>
+              </li>
+              <li>
+                <strong>Привяжите созданную группу</strong>
+                <p>
+                  Выберите «Привязать группу» или «Создать группу». Если группа уже создана
+                  отдельно, укажите именно её, а не старый общий чат. После привязки Telegram
+                  автоматически пересылает посты канала в эту группу — по этой пересылке бот
+                  размещает опрос, погоду и трек.
+                </p>
+              </li>
+              <li>
+                <strong>Проверьте результат</strong>
+                <p>
+                  Под постами канала появится обсуждение. Не отвязывайте и не заменяйте
+                  группу после настройки: автоматические пересылки и связанные сообщения
+                  перестанут работать, а бот не сможет добавлять опрос и погоду.
+                </p>
+              </li>
+            </ol>
+
+            <h3>4. Добавьте бота и проверьте права</h3>
+            <ol class="steps">
+              <li>
+                <strong>Добавьте @MeetUpBikeBot администратором канала</strong>
+                <p>
+                  В настройках канала откройте раздел администраторов и добавьте
+                  <a href="https://t.me/MeetUpBikeBot">@MeetUpBikeBot</a>. Дайте права
+                  публиковать, редактировать и удалять сообщения.
+                </p>
+              </li>
+              <li>
+                <strong>Добавьте бота администратором группы</strong>
+                <p>
+                  В настройках группы также добавьте @MeetUpBikeBot администратором. Ему
+                  нужны права отправлять сообщения и опросы, редактировать и удалять
+                  сообщения.
+                </p>
+              </li>
+              <li>
+                <strong>Проверьте свои права</strong>
+                <p>
+                  Вы должны быть администратором и канала, и привязанной группы. Иначе
+                  бот не подключит канал, а позже не откроет настройки сообщества.
+                </p>
+              </li>
+            </ol>
+
+            <h3>5. Подключите канал к боту</h3>
+            <ol class="steps">
+              <li>
+                <strong>Отправьте /addchannel в личном чате с ботом</strong>
+                <p>
+                  Бот попросит указать канал. Пришлите ссылку или <code>@username</code>
+                  публичного канала. Для приватного канала перешлите боту любой пост из него.
+                </p>
+              </li>
+              <li>
+                <strong>Пройдите проверку и откройте настройки</strong>
+                <p>
+                  Бот проверит, что он администратор и канала, и привязанной группы, а вы
+                  администратор обеих площадок, и что канал ещё не подключён. После успеха
+                  появится кнопка «Открыть настройки».
+                </p>
+              </li>
+            </ol>
+
+            <h3>6. Настройте сообщество</h3>
+            <ol class="steps">
+              <li>
+                <strong>Укажите город и таймзону</strong>
+                <p>
+                  В Mini App найдите город через поиск — координаты и часовой пояс
+                  подставятся автоматически. Таймзону можно поправить вручную. Без города
+                  сообщество не сможет создавать объявления.
+                </p>
+              </li>
+              <li>
+                <strong>Выберите разрешённые типы активностей</strong>
+                <p>
+                  Отметьте один или несколько типов: шоссе, МТБ, гревел, бег, хайкинг.
+                  В <code>/rideon</code> автор увидит только разрешённые варианты. Если
+                  оставлен один тип, он подставится автоматически.
+                </p>
+              </li>
+              <li>
+                <strong>При желании добавьте собственные ключи</strong>
+                <p>
+                  В настройках сообщества есть три поля: JavaScript API v3, API Геокодера
+                  и OpenWeatherMap. Этот шаг не обязателен, если администратор сервиса
+                  настроил общие ключи. Свои ключи полезны, когда нужно снять суточные
+                  лимиты и не зависеть от других каналов.
+                </p>
+              </li>
+              <li>
+                <strong>Проверьте готовность и опубликуйте первый анонс</strong>
+                <p>
+                  Внизу настроек отображается, доступно ли создание объявлений и погода.
+                  Для создания нужны город, таймзона и доступные ключи карты и геокодера —
+                  свои или общие. После настройки можно пользоваться <code>/rideon</code>.
+                </p>
+              </li>
+            </ol>
+
+            <h3>Ключи и общие квоты</h3>
+            <div class="callout callout--warn">
+              <span aria-hidden="true">🔑</span>
+              <p>
+                <strong>Добавлять свои ключи не обязательно.</strong> Если их нет,
+                используются общие ключи бота — при условии, что они настроены
+                администратором сервиса. На общие ключи действуют суточные лимиты:
+                OpenWeatherMap — 300 запросов, Геокодер — 500, Яндекс Карты — 50 открытий.
+                Они общие для всех каналов с общим ключом и сбрасываются в 00:00 МСК. Свои
+                ключи снимают эти лимиты. Если общих ключей нет и вы не добавили свои, карта
+                и геокодер будут недоступны, и <code>/rideon</code> сообщит, что сообщество
+                не настроено. Ключ погоды на публикацию не влияет: без него объявление выйдет
+                без погоды.
+              </p>
+            </div>
+            <div class="cards">
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">🗺️</span>
+                <h3>Яндекс JavaScript API v3</h3>
+                <p>
+                  Нужен для выбора точки на карте в Mini App. Ограничьте ключ по HTTP
+                  Referer доменом приложения. Свой ключ снимает общий лимит на 50 открытий
+                  карты в сутки.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">📍</span>
+                <h3>Яндекс API Геокодера</h3>
+                <p>
+                  Определяет адрес точки и ищет город. Запросы делает сервер. Подойдёт тот
+                  же ключ, что и для карты, если он открывает оба API.
+                  Свой ключ снимает общий лимит на 500 запросов Геокодера в сутки.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">⛅</span>
+                <h3>OpenWeatherMap</h3>
+                <p>
+                  Необязательный ключ. С подпиской One Call доступен прогноз на 12 дней;
+                  без неё — на 5 дней через API 2.5. Без ключа объявления публикуются без
+                  погоды. Свой ключ снимает общий лимит на 300 запросов погоды в сутки.
+                </p>
+              </article>
+            </div>
+
+            <div class="callout callout--muted">
+              <span aria-hidden="true">👑</span>
+              <p>
+                Владелец сообщества — тот, кто выполнил <code>/addchannel</code>. Он один
+                видит настройки. Если владелец перестаёт быть администратором канала или
+                группы, настройки перестают открываться: права проверяются через Telegram.
+                Другие администраторы смогут управлять чужими объявлениями только после
+                появления полноценного <code>/moderate</code> — сейчас команда в разработке.
+              </p>
+            </div>
+          </section>
+
+          <section class="level" id="rideon" aria-labelledby="rideon-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">🚴</div>
+              <div>
+                <span class="level__kicker">Уровень 4 · поля и правила</span>
+                <h2 id="rideon-title">Объявление в /rideon</h2>
+              </div>
+            </div>
+
+            <p class="level__lead">
+              Мастер ведёт по шагам: выбранные пункты отмечаются галочкой, а перед
+              публикацией бот показывает предпросмотр. Поля можно заполнять в любом
+              порядке.
+            </p>
+
+            <div class="field-grid">
+              <article class="field">
+                <div class="field__top">
+                  <h3>🚴 Тип активности</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Шоссе, МТБ, гревел, бег или хайкинг. Список зависит от настроек канала.
+                  Для бега доступны дистанции и темп, для хайкинга — дистанции и скорость.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>📅 Дата старта</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  На 12 дней вперёд, включая сегодняшний день. Уже прошедшие дату и время
+                  выбрать нельзя.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>🕒 Время старта</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>С 05:00 до 19:30 с шагом 30 минут в таймзоне сообщества.</p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>📏 Дистанция</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Готовые пресеты: для велосипедов — от 40 км, для бега и хайкинга — от 5 км.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>⚡ Скорость или темп</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Для велосипеда — км/ч, для бега — темп мин/км, для хайкинга — км/ч.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>📍 Место старта</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Нажмите «Место старта» → выберите точку на карте → «Отправить локацию».
+                  Адрес определит сервер.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>⛅ Место погоды</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Автоматически совпадает с местом старта. Можно выбрать отдельную точку.
+                  Выбранная вручную погода не перезаписывается.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>🖼 Картинка</h3>
+                  <span class="pill">Обязательно</span>
+                </div>
+                <p>
+                  Нажмите на скрепку в поле ввода, выберите фото и отправьте его боту.
+                  Максимальный размер — 10 МБ.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>📝 Описание</h3>
+                  <span class="pill pill--optional">Необязательно</span>
+                </div>
+                <p>
+                  Текст о мероприятии длиной до 500 символов. Если текст не помещается
+                  в итоговую подпись, бот попросит его сократить.
+                </p>
+              </article>
+              <article class="field">
+                <div class="field__top">
+                  <h3>🗺️ GPX-трек</h3>
+                  <span class="pill pill--optional">Необязательно</span>
+                </div>
+                <p>
+                  Нажмите на скрепку → «Файл» → отправьте файл с расширением <code>.gpx</code>
+                  до 5 МБ. После публикации появится карта маршрута и кнопка «Открыть трек».
+                </p>
+              </article>
+            </div>
+
+            <h3>Что произойдёт после публикации</h3>
+            <div class="flow-line">
+              <span>Предпросмотр</span>
+              <span aria-hidden="true">→</span>
+              <span>«Опубликовать»</span>
+              <span aria-hidden="true">→</span>
+              <span>пост в канале</span>
+              <span aria-hidden="true">→</span>
+              <span>опрос, погода и трек в обсуждении</span>
+            </div>
+
+            <ul class="ticks">
+              <li>В канале появится фото с подписью; при наличии трека — без карты в самом посте.</li>
+              <li>В группе-обсуждении бот создаст опрос и отдельное сообщение о погоде.</li>
+              <li>Трек добавит сообщение со скриншотом карты, параметрами маршрута и кнопкой «Открыть трек».</li>
+              <li>Голоса в опросе обновляют число участников в подписи поста.</li>
+              <li>Подпись и сообщение о погоде периодически обновляются до старта.</li>
+            </ul>
+
+            <div class="callout callout--warn">
+              <span aria-hidden="true">⛅</span>
+              <p>
+                Погода не блокирует публикацию. Если ключ OpenWeatherMap не задан или сервис
+                недоступен, объявление выйдет без погодного блока. Для дат дальше 5 дней
+                нужен ключ с подпиской One Call; без него прогноз доступен только на 5 дней.
+              </p>
+            </div>
+          </section>
+
+          <section class="level" id="manage" aria-labelledby="manage-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">✏️</div>
+              <div>
+                <span class="level__kicker">Уровень 5 · управление</span>
+                <h2 id="manage-title">Изменить, отменить или удалить</h2>
+              </div>
+            </div>
+
+            <p class="level__lead">
+              Команда <code>/edit</code> показывает ваши объявления, которые ещё можно
+              изменить или убрать. Прошедшие объявления в этом списке не показываются.
+            </p>
+
+            <ol class="steps">
+              <li>
+                <strong>Отправьте /edit</strong>
+                <p>
+                  Бот пришлёт карточки ваших активных и отменённых объявлений. В карточке
+                  видны канал, тип активности, дата, время, дистанция и статус.
+                </p>
+              </li>
+              <li>
+                <strong>Выберите действие</strong>
+                <p>
+                  Нажмите «✏️ Редактировать», «❌ Отменить» или «🗑 Удалить». Для отмены
+                  и удаления бот сначала попросит подтверждение.
+                </p>
+              </li>
+              <li>
+                <strong>Для редактирования пройдите мастер заново</strong>
+                <p>
+                  Поля уже заполнены текущими значениями. После изменений откройте
+                  предпросмотр и нажмите «Сохранить изменения». Суточный лимит при этом
+                  не расходуется.
+                </p>
+              </li>
+            </ol>
+
+            <div class="cards">
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">✏️</span>
+                <h3>Редактировать</h3>
+                <p>
+                  Доступно для активного объявления до старта. Можно изменить фото,
+                  описание, дату, время, места, трек и другие поля. Пост и сообщения
+                  в обсуждении обновятся.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">❌</span>
+                <h3>Отменить</h3>
+                <p>
+                  Доступно до старта. Пост останется в канале с пометкой «Заезд отменён»,
+                  опрос остановится, а таймеры перестанут обновлять объявление.
+                </p>
+              </article>
+              <article class="card">
+                <span class="card__icon" aria-hidden="true">🗑️</span>
+                <h3>Удалить</h3>
+                <p>
+                  Доступно для активного или отменённого объявления. Бот удалит сообщения
+                  из канала, обсуждения, опроса, погоды и трека. Запись останется в истории
+                  со статусом «удалено».
+                </p>
+              </article>
+            </div>
+
+            <div class="callout callout--muted">
+              <span aria-hidden="true">🛡️</span>
+              <p>
+                <code>/edit</code> работает только с вашими объявлениями. Модерация чужих
+                объявлений владельцем через <code>/moderate</code> пока в разработке.
+              </p>
+            </div>
+
+            <div class="callout callout--warn">
+              <span aria-hidden="true">📊</span>
+              <p>
+                Если изменить тип активности на уже опубликованном объявлении, подпись
+                обновится, но вопрос уже созданного опроса останется прежним: Telegram
+                не позволяет менять вопрос без пересоздания опроса и потери голосов.
+              </p>
+            </div>
+          </section>
+
+          <section class="level" id="reference" aria-labelledby="reference-title">
+            <div class="level__head">
+              <div class="level__icon" aria-hidden="true">📚</div>
+              <div>
+                <span class="level__kicker">Уровень 6 · шпаргалка</span>
+                <h2 id="reference-title">Справочник и помощь</h2>
+              </div>
+            </div>
+
+            <h3>Команды бота</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Команда</th>
+                    <th>Кому доступна</th>
+                    <th>Что делает</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>/start</code></td>
+                    <td>всем</td>
+                    <td>Приветствие и команды для первичной настройки.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/help</code></td>
+                    <td>всем</td>
+                    <td>Полный список команд.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/rideon</code></td>
+                    <td>подписчикам канала</td>
+                    <td>Создать объявление в доступном канале.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/edit</code></td>
+                    <td>автору объявления</td>
+                    <td>Изменить, отменить или удалить своё объявление.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/addchannel</code></td>
+                    <td>администратору канала и группы</td>
+                    <td>Подключить новый канал к боту.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/settings</code></td>
+                    <td>владельцу сообщества</td>
+                    <td>Открыть настройки города, таймзоны, типов активностей и ключей.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/moderate</code></td>
+                    <td>владельцу сообщества</td>
+                    <td>В разработке — модерация чужих объявлений пока недоступна.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Ограничения и лимиты</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Параметр</th>
+                    <th>Значение</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Объявлений в сутки</td>
+                    <td>
+                      2 на пользователя суммарно по всем каналам. Отменённые и удалённые
+                      не считаются. Владелец сообщества в своём канале не ограничен.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Окно дат</td>
+                    <td>12 дней вперёд, время старта 05:00–19:30 с шагом 30 минут.</td>
+                  </tr>
+                  <tr>
+                    <td>Описание</td>
+                    <td>До 500 символов. Итоговая подпись Telegram — до 1024 символов.</td>
+                  </tr>
+                  <tr>
+                    <td>Фото</td>
+                    <td>До 10 МБ, отправить фотографией через скрепку.</td>
+                  </tr>
+                  <tr>
+                    <td>GPX-трек</td>
+                    <td>До 5 МБ, отправить документом с расширением <code>.gpx</code>.</td>
+                  </tr>
+                  <tr>
+                    <td>Общий ключ OpenWeatherMap</td>
+                    <td>300 запросов в сутки на все сообщества с общим ключом.</td>
+                  </tr>
+                  <tr>
+                    <td>Общий ключ Геокодера</td>
+                    <td>500 запросов в сутки на все сообщества с общим ключом.</td>
+                  </tr>
+                  <tr>
+                    <td>Общий ключ Яндекс Карт</td>
+                    <td>50 открытий карты в сутки на все сообщества с общим ключом.</td>
+                  </tr>
+                  <tr>
+                    <td>Сброс общих квот</td>
+                    <td>Ежедневно в 00:00 по московскому времени.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3 id="faq">Если что-то не работает</h3>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">🚫</span>/rideon пишет, что нет доступных каналов</summary>
+              <div class="faq__body">
+                <p>
+                  Проверьте, что вы состоите в нужном канале. Бот проверяет участие через
+                  Telegram: подходят участник, администратор и владелец канала. Если канал
+                  ещё не подключён к боту, владельцу нужно выполнить <code>/addchannel</code>.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">⚙️</span>Бот пишет, что сообщество не настроено</summary>
+              <div class="faq__body">
+                <p>
+                  Владельцу нужно открыть <code>/settings</code>, указать город и таймзону,
+                  а также проверить доступность ключей Яндекс JavaScript API v3 и API
+                  Геокодера. Можно использовать общие ключи бота, если они настроены, или
+                  добавить свои. Без города, таймзоны и доступных ключей карты и геокодера
+                  создание объявлений недоступно. Ключ погоды необязателен.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">📣</span>Не удаётся подключить канал через /addchannel</summary>
+              <div class="faq__body">
+                <p>Проверьте четыре условия:</p>
+                <ul class="ticks">
+                  <li>у канала есть привязанная группа-обсуждение;</li>
+                  <li>бот добавлен администратором и в канал, и в группу;</li>
+                  <li>вы администратор и канала, и группы;</li>
+                  <li>канал ещё не подключён к этому боту.</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">🗺️</span>Карта не загружается или пустая</summary>
+              <div class="faq__body">
+                <p>
+                  Проверьте ключ JavaScript API v3 и ограничение HTTP Referer: в нём должен
+                  быть указан домен приложения. Изменения в кабинете Яндекса могут
+                  примениться не сразу — иногда нужно подождать около 15 минут. Ключ API
+                  Геокодера проверяется отдельно.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">⛅</span>В объявлении нет погоды</summary>
+              <div class="faq__body">
+                <p>
+                  Погода не обязательна для публикации. Убедитесь, что у сообщества задан
+                  ключ OpenWeatherMap или доступен общий ключ. Для прогноза дальше 5 дней
+                  нужна подписка One Call API 4.0. Если общий суточный лимит исчерпан,
+                  добавьте собственный ключ или попробуйте после 00:00 МСК.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">🖼️</span>Бот не принимает фотографию</summary>
+              <div class="faq__body">
+                <p>
+                  Отправьте именно фотографию, а не документ или картинку ссылкой. Нажмите
+                  на скрепку в поле ввода сообщения, выберите фото и отправьте его боту.
+                  Размер файла — не более 10 МБ.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">📎</span>GPX-трек не загружается</summary>
+              <div class="faq__body">
+                <p>
+                  Нажмите на скрепку, выберите «Файл» и отправьте именно документ
+                  с расширением <code>.gpx</code> до 5 МБ. Внутри должно быть достаточно
+                  точек маршрута. После ошибки просто отправьте подходящий файл ещё раз.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">⏳</span>Достигнут лимит объявлений</summary>
+              <div class="faq__body">
+                <p>
+                  Обычный пользователь может создать не более 2 объявлений в сутки суммарно
+                  по всем каналам. Отменённые и удалённые объявления не учитываются.
+                  Владелец сообщества не ограничен в своём канале. Лимит считается по
+                  таймзоне канала, в котором создаётся объявление.
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary><span aria-hidden="true">✏️</span>Не вижу объявление в /edit</summary>
+              <div class="faq__body">
+                <p>
+                  В <code>/edit</code> показываются только ваши активные объявления до старта
+                  и отменённые объявления. Прошедшие объявления и чужие публикации там
+                  не отображаются.
+                </p>
+              </div>
+            </details>
+
+            <div class="callout">
+              <span aria-hidden="true">💡</span>
+              <p>
+                Если подсказка не помогла, проверьте последние действия в личном чате
+                с ботом: он обычно пишет, какое поле не заполнено или какой ключ нужно
+                добавить.
+              </p>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <span>Meetup · инструкция по боту · версия 4.7.8</span>
+        <span><a href="#top">↑ Вернуться к началу</a></span>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        async function copyText(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+          }
+
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+
+          try {
+            document.execCommand('copy');
+          } finally {
+            textarea.remove();
+          }
+        }
+
+        document.querySelectorAll('[data-copy]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            const text = button.getAttribute('data-copy');
+
+            if (!text) {
+              return;
+            }
+
+            try {
+              await copyText(text);
+              const icon = button.querySelector('.cmd__icon');
+              const originalIcon = icon ? icon.textContent : '';
+
+              button.classList.add('is-copied');
+
+              if (icon) {
+                icon.textContent = '✓';
+              }
+
+              window.setTimeout(() => {
+                button.classList.remove('is-copied');
+
+                if (icon) {
+                  icon.textContent = originalIcon;
+                }
+              }, 1500);
+            } catch {
+              // Если браузер запретил доступ к буферу, команду можно выделить и скопировать вручную.
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
