@@ -8,7 +8,11 @@ export function isAdminStatus(status: string): boolean {
   return ADMIN_STATUSES.has(status);
 }
 
-export type CommunityAccessCheck = 'ok' | 'not_admin' | 'error';
+export function isOwnerStatus(status: string): boolean {
+  return status === 'creator';
+}
+
+export type CommunityAccessCheck = 'ok' | 'not_owner' | 'error';
 
 export async function checkChannelMembership(
   channelId: number,
@@ -33,9 +37,9 @@ export async function checkChannelMembership(
 }
 
 /**
- * Проверяет, что пользователь по-прежнему администратор и канала, и группы.
+ * Проверяет, что пользователь по-прежнему владелец и канала, и группы.
  */
-export async function checkCommunityAdmin(
+export async function checkCommunityOwner(
   community: Pick<Community, 'channelId' | 'discussionChatId'>,
   userId: number
 ): Promise<CommunityAccessCheck> {
@@ -45,12 +49,12 @@ export async function checkCommunityAdmin(
       bot.telegram.getChatMember(community.discussionChatId, userId),
     ]);
 
-    return isAdminStatus(channelMember.status) && isAdminStatus(groupMember.status)
+    return isOwnerStatus(channelMember.status) && isOwnerStatus(groupMember.status)
       ? 'ok'
-      : 'not_admin';
+      : 'not_owner';
   } catch (error) {
     console.error(
-      'Не удалось проверить админские права:',
+      'Не удалось проверить права владельца:',
       error instanceof Error ? error.name : 'unknown'
     );
 

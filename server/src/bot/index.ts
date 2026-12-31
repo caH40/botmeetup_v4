@@ -5,7 +5,7 @@ import { CommunityModel } from '../models/Community.js';
 import { CommunityMemberModel } from '../models/CommunityMember.js';
 import { DraftModel } from '../models/Draft.js';
 import { UserModel } from '../models/User.js';
-import { isAdminStatus } from '../services/communityAccess.js';
+import { isAdminStatus, isOwnerStatus } from '../services/communityAccess.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { registerEdit } from './edit.js';
@@ -259,7 +259,7 @@ bot.on('message', async (ctx, next) => {
       return;
     }
 
-    let userIsAdmin = false;
+    let userIsOwner = false;
 
     try {
       const [channelMember, groupMember] = await Promise.all([
@@ -267,7 +267,7 @@ bot.on('message', async (ctx, next) => {
         ctx.telegram.getChatMember(linkedChatId, from.id),
       ]);
 
-      userIsAdmin = isAdminStatus(channelMember.status) && isAdminStatus(groupMember.status);
+      userIsOwner = isOwnerStatus(channelMember.status) && isOwnerStatus(groupMember.status);
     } catch (error) {
       console.error(
         'Не удалось проверить права владельца:',
@@ -275,8 +275,8 @@ bot.on('message', async (ctx, next) => {
       );
     }
 
-    if (!userIsAdmin) {
-      await ctx.reply(dictionary.bot.addChannelUserNotAdmin);
+    if (!userIsOwner) {
+      await ctx.reply(dictionary.bot.addChannelUserNotOwner);
       return;
     }
 
