@@ -6,6 +6,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 
 import { HttpError } from '../utils/http.js';
 import { miniAppRouter } from './routes/miniApp.js';
+import { trackRouter } from './routes/track.js';
 
 export function createApp(): express.Express {
   const app = express();
@@ -18,6 +19,7 @@ export function createApp(): express.Express {
   });
 
   app.use('/api/mini-app', miniAppRouter);
+  app.use('/api/track', trackRouter);
 
   const clientDist = fileURLToPath(new URL('../../../client/dist', import.meta.url));
 
@@ -28,6 +30,20 @@ export function createApp(): express.Express {
     );
 
     app.use('/mini-app', (req, res, next) => {
+      if (req.method !== 'GET') {
+        next();
+        return;
+      }
+
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+
+    app.use(
+      '/track',
+      express.static(clientDist, { index: 'index.html', redirect: false })
+    );
+
+    app.use('/track', (req, res, next) => {
       if (req.method !== 'GET') {
         next();
         return;

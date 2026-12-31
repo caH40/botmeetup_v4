@@ -7,6 +7,7 @@ import { AnnouncementModel } from '../models/Announcement.js';
 import { CommunityModel, type Community } from '../models/Community.js';
 import { PlaceModel, type Place } from '../models/Place.js';
 import { PollModel } from '../models/Poll.js';
+import { TrackModel } from '../models/Track.js';
 import type { AnnouncementLean } from '../services/announcementViews.js';
 import { updateAnnouncementChannelCaption } from '../services/announcementUpdates.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
@@ -17,6 +18,8 @@ import {
   resolvePollVoter,
 } from '../utils/pollVoter.js';
 import { describeTelegramError } from '../utils/telegramError.js';
+import { toBuffer } from '../utils/mongoBuffer.js';
+import { buildPublicUrl } from '../utils/url.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -36,6 +39,14 @@ type ChannelForwardMessage = {
 
 function logError(prefix: string, error: unknown): void {
   console.error(prefix, describeTelegramError(error));
+}
+
+function formatTrackDistance(distanceM: number): string {
+  const distanceKm = Number((distanceM / 1000).toFixed(1));
+
+  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(
+    distanceKm
+  )} км`;
 }
 
 function getAutomaticChannelForward(
@@ -152,6 +163,47 @@ async function createWeatherMessage(args: {
   );
 }
 
+async function createTrackMessage(args: {
+  discussionChatId: number;
+  discussionMessageId: number;
+  announcement: AnnouncementLean;
+}): Promise<void> {
+  if (!args.announcement.trackId) {
+    return;
+  }
+
+  const track = await TrackModel.findById(args.announcement.trackId).lean();
+
+  if (!track) {
+    return;
+  }
+
+  const message = await bot.telegram.sendPhoto(
+    args.discussionChatId,
+    { source: toBuffer(track.image), filename: 'track.png' },
+    {
+      caption: t.trackPhotoCaption(formatTrackDistance(track.distanceM)),
+      parse_mode: 'HTML',
+      reply_parameters: { message_id: args.discussionMessageId },
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: t.trackOpenButton,
+              url: buildPublicUrl(`/track/${track.token}`),
+            },
+          ],
+        ],
+      },
+    }
+  );
+
+  await AnnouncementModel.updateOne(
+    { _id: args.announcement._id },
+    { $set: { trackMessageId: message.message_id } }
+  );
+}
+
 async function handleAutomaticForward(ctx: {
   chat?: { id?: number; type?: string };
   message?: { message_id?: number } & ChannelForwardMessage;
@@ -222,6 +274,16 @@ async function handleAutomaticForward(ctx: {
     });
   } catch (error) {
     logError('Не удалось создать сообщение о погоде:', error);
+  }
+
+  try {
+    await createTrackMessage({
+      discussionChatId: chat.id,
+      discussionMessageId: message.message_id,
+      announcement: claimed,
+    });
+  } catch (error) {
+    logError('Не удалось отправить сообщение с треком:', error);
   }
 
   return true;

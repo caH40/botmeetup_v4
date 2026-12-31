@@ -73,6 +73,7 @@ export const ru = {
       buttonSpeedRun: 'Темп',
       buttonPicture: 'Картинка',
       buttonDescription: 'Описание',
+      buttonTrack: 'Трек',
       buttonSummary: 'Сводные данные',
       buttonPublish: 'Опубликовать',
       buttonEdit: 'Редактировать',
@@ -81,6 +82,16 @@ export const ru = {
       notActual: 'Данные устарели. Выберите значение заново.',
       noPhoto: 'Отправьте именно фотографию.',
       noDescription: 'Отправьте текст описания.',
+      trackPrompt: 'Отправьте GPX-файл документом.',
+      trackFileRequired: 'Отправьте GPX-файл именно документом.',
+      trackBadFormat: 'Нужен файл с расширением .gpx.',
+      trackTooLarge: 'GPX-файл слишком большой (максимум 5 МБ).',
+      trackParseError:
+        'Не удалось разобрать GPX. Проверьте, что в файле есть несколько точек маршрута.',
+      trackUploadError: 'Не удалось сохранить трек. Попробуйте ещё раз.',
+      trackOpenButton: 'Открыть трек',
+      trackPhotoCaption: (distance: string): string =>
+        `Маршрут · ${distance} · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>`,
       descriptionTooLong: (max: number): string =>
         `Описание не должно превышать ${max} символов.`,
       captionTooLong: 'Подпись получилась слишком длинной. Сократите описание.',

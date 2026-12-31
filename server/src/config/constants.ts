@@ -7,6 +7,8 @@ export const TIME_STEP_MINUTES = 30;
 
 export const DRAFT_TTL_HOURS = 24;
 export const WEATHER_TTL_DAYS_AFTER_DATE = 7;
+export const MAX_TRACK_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_TRACK_POINTS = 600;
 
 /** Через сколько часов от старта обновлять прогноз (по возрастанию). */
 export const WEATHER_FAST_REFRESH_HOURS = 48;

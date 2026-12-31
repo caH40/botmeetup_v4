@@ -5,5 +5,6 @@ export { DraftModel, type Draft } from './Draft.js';
 export { PlaceModel, type Place } from './Place.js';
 export { PollModel, type Poll } from './Poll.js';
 export { TemplateModel, type Template } from './Template.js';
+export { TrackModel, type Track } from './Track.js';
 export { UserModel, type User } from './User.js';
 export { WeatherForecastModel, type WeatherForecast } from './WeatherForecast.js';

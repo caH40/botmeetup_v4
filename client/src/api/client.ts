@@ -59,6 +59,23 @@ export type MapSession = {
   selected: Place | null;
 };
 
+export type PublicTrack = {
+  track: {
+    token: string;
+    fileName: string;
+    distanceM: number;
+    elevationGainM: number;
+    points: [number, number][];
+    imageUrl: string;
+  };
+  map: {
+    yandexMapsApiKey: string | null;
+  };
+  community: {
+    title: string;
+  };
+};
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -154,6 +171,16 @@ export async function getCommunitySettings(
   );
 
   return data.community;
+}
+
+export async function getPublicTrack(token: string): Promise<PublicTrack> {
+  const response = await fetch(`/api/track/${encodeURIComponent(token)}`);
+
+  if (!response.ok) {
+    throw new ApiError(response.status, 'Трек не найден');
+  }
+
+  return (await response.json()) as PublicTrack;
 }
 
 export async function updateCommunityBasic(

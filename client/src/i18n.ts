@@ -88,4 +88,14 @@ export const ui = {
   auth: {
     noInitData: 'Откройте это приложение из Telegram-бота.',
   },
+  track: {
+    title: 'Маршрут',
+    loading: 'Загрузка маршрута…',
+    notFound: 'Трек не найден.',
+    mapError: 'Не удалось загрузить карту маршрута.',
+    distance: 'Дистанция',
+    elevation: 'Набор высоты',
+    download: 'Скачать GPX',
+    attribution: '© OpenStreetMap contributors',
+  },
 } as const;

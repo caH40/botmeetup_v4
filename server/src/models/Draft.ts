@@ -20,6 +20,7 @@ const draftSchema = new Schema(
     speed: { type: String, default: null },
     description: { type: String, default: null },
     photoFileId: { type: String, default: null },
+    trackId: { type: Schema.Types.ObjectId, ref: 'Track', default: null },
     startPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
     weatherPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
     editingAnnouncementId: { type: Schema.Types.ObjectId, ref: 'Announcement', default: null },

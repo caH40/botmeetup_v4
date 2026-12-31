@@ -5,6 +5,7 @@ import type { InlineKeyboardMarkup } from 'telegraf/types';
 import {
   DEFAULT_ACTIVITY_TYPE,
   DRAFT_TTL_HOURS,
+  MAX_TRACK_FILE_BYTES,
   type ActivityType,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
@@ -18,6 +19,7 @@ import { buildAnnouncementCaption } from '../services/announcementCaption.js';
 import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
 import { checkChannelMembership } from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
+import { createTrackFromGpx } from '../services/track.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import {
   buildWeatherSnapshot,
@@ -36,7 +38,9 @@ import {
 import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../utils/time.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
+import { GpxParseError } from '../utils/gpx.js';
 import { describeTelegramError } from '../utils/telegramError.js';
+import { downloadTelegramFile } from '../utils/telegramFile.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -61,6 +65,7 @@ const CB = {
   activityType: 'ride_activity_type',
   picture: 'ride_picture',
   description: 'ride_description',
+  track: 'ride_track',
   summary: 'ride_summary',
   back: 'ride_back',
   previewEdit: 'ride_preview_edit',
@@ -232,6 +237,12 @@ function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
         {
           text: withCheck(t.buttonDescription, Boolean(draft.description)),
           callback_data: CB.description,
+        },
+      ],
+      [
+        {
+          text: withCheck(t.buttonTrack, Boolean(draft.trackId)),
+          callback_data: CB.track,
         },
       ],
       [{ text: t.buttonSummary, callback_data: CB.summary }],
@@ -923,6 +934,20 @@ async function handlePicturePrompt(ctx: Context): Promise<string | null> {
   return null;
 }
 
+async function handleTrackPrompt(ctx: Context): Promise<string | null> {
+  const found = await findDraftAndCommunity(ctx);
+
+  if (!found) {
+    return t.draftNotFound;
+  }
+
+  await saveDraftFields(found.draft._id, { step: 'track' });
+  found.draft.step = 'track';
+  await showPrompt(ctx, found.draft, t.trackPrompt);
+
+  return null;
+}
+
 async function handleDescriptionPrompt(ctx: Context): Promise<string | null> {
   const found = await findDraftAndCommunity(ctx);
 
@@ -1172,6 +1197,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
       authorTelegramId: from.id,
       authorUsername: from.username,
       activityType: normalizeActivityType(draft.activityType),
+      trackId: draft.trackId,
       startAt,
       timezone: community.timezone,
       distance,
@@ -1327,6 +1353,9 @@ export function registerRideon(): void {
   bot.action(CB.description, (ctx) =>
     runCallback(ctx, () => handleDescriptionPrompt(ctx))
   );
+  bot.action(CB.track, (ctx) =>
+    runCallback(ctx, () => handleTrackPrompt(ctx))
+  );
   bot.action(CB.back, (ctx) => runCallback(ctx, () => handleBack(ctx)));
   bot.action(CB.summary, (ctx) =>
     runCallback(ctx, () => handleSummary(ctx), t.previewError)
@@ -1348,7 +1377,12 @@ export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
 
   const draft = await getDraftForUser(from.id);
 
-  if (!draft || (draft.step !== 'description' && draft.step !== 'picture')) {
+  if (
+    !draft ||
+    (draft.step !== 'description' &&
+      draft.step !== 'picture' &&
+      draft.step !== 'track')
+  ) {
     return false;
   }
 
@@ -1370,6 +1404,54 @@ export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
     draft.step = null;
     await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
     await showMenu(ctx, draft);
+    return true;
+  }
+
+  if (draft.step === 'track') {
+    const document =
+      'document' in ctx.message ? ctx.message.document : undefined;
+
+    if (!document) {
+      await ctx.reply(t.trackFileRequired).catch(() => undefined);
+      return true;
+    }
+
+    if (!document.file_name?.toLowerCase().endsWith('.gpx')) {
+      await ctx.reply(t.trackBadFormat).catch(() => undefined);
+      return true;
+    }
+
+    if (
+      typeof document.file_size === 'number' &&
+      document.file_size > MAX_TRACK_FILE_BYTES
+    ) {
+      await ctx.reply(t.trackTooLarge).catch(() => undefined);
+      return true;
+    }
+
+    try {
+      const buffer = await downloadTelegramFile(
+        (fileId) => ctx.telegram.getFileLink(fileId),
+        document.file_id,
+        MAX_TRACK_FILE_BYTES
+      );
+      const track = await createTrackFromGpx({
+        fileName: document.file_name ?? 'track.gpx',
+        gpx: buffer,
+      });
+
+      await saveDraftFields(draft._id, { trackId: track._id, step: null });
+      draft.trackId = track._id;
+      draft.step = null;
+      await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
+      await showMenu(ctx, draft);
+    } catch (error) {
+      logError('Не удалось сохранить трек /rideon:', error);
+      await ctx
+        .reply(error instanceof GpxParseError ? t.trackParseError : t.trackUploadError)
+        .catch(() => undefined);
+    }
+
     return true;
   }
 

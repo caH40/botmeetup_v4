@@ -98,6 +98,58 @@ button:disabled {
   padding: 12px 12px calc(84px + env(safe-area-inset-bottom));
 }
 
+.track-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 12px calc(24px + env(safe-area-inset-bottom));
+}
+
+.track-map-wrapper {
+  min-height: 340px;
+}
+
+.track-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+
+.track-stats {
+  display: flex;
+  gap: 24px;
+}
+
+.track-download {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+.track-point {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  margin-left: -12px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.track-point-start {
+  background: #2e7d32;
+}
+
+.track-point-finish {
+  background: #1565c0;
+}
+
 .map-wrapper {
   position: relative;
   flex: 1 1 auto;
