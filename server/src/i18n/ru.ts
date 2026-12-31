@@ -52,7 +52,8 @@ export const ru = {
       distanceTitle: 'Дистанция',
       speedTitle: 'Средняя скорость',
       speedTitleRun: 'Темп, мин/км',
-      picturePrompt: 'Отправьте картинку для объявления.',
+      picturePrompt:
+        'Загрузите картинку: нажмите на скрепку 📎 в поле ввода сообщения, выберите фото и отправьте его боту.',
       descriptionPrompt: 'Введите описание мероприятия.',
       descriptionCurrentLabel: 'Текущее описание:',
       descriptionExistingHint:
@@ -80,12 +81,15 @@ export const ru = {
       missingFields: (fields: string): string => `Заполните поля: ${fields}`,
       draftNotFound: 'Черновик не найден. Начните заново: /rideon.',
       notActual: 'Данные устарели. Выберите значение заново.',
-      noPhoto: 'Отправьте именно фотографию.',
+      noPhoto:
+        'Нужна фотография. Нажмите на скрепку 📎 в поле ввода сообщения и отправьте фото.',
       photoTooLarge: 'Фото слишком большое (максимум 10 МБ).',
       photoUploadError: 'Не удалось сохранить фото. Попробуйте ещё раз.',
       noDescription: 'Отправьте текст описания.',
-      trackPrompt: 'Отправьте GPX-файл документом.',
-      trackFileRequired: 'Отправьте GPX-файл именно документом.',
+      trackPrompt:
+        'Загрузите GPX-трек: нажмите на скрепку 📎 в поле ввода сообщения, выберите «Файл» и отправьте файл с расширением .gpx.',
+      trackFileRequired:
+        'Нужен GPX-файл. Нажмите на скрепку 📎 в поле ввода сообщения, выберите «Файл» и отправьте файл с расширением .gpx.',
       trackBadFormat: 'Нужен файл с расширением .gpx.',
       trackTooLarge: 'GPX-файл слишком большой (максимум 5 МБ).',
       trackParseError:
