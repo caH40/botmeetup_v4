@@ -37,24 +37,21 @@ export async function checkChannelMembership(
 }
 
 /**
- * Проверяет, что пользователь по-прежнему владелец и канала, и группы.
+ * Проверяет, что пользователь по-прежнему владелец канала сообщества.
+ * Владение группой и участие в ней проверяются при /addchannel: после подключения
+ * владелец может выйти из группы, чтобы не читать поток обсуждения.
  */
-export async function checkCommunityOwner(
-  community: Pick<Community, 'channelId' | 'discussionChatId'>,
+export async function checkCommunityChannelOwner(
+  community: Pick<Community, 'channelId'>,
   userId: number
 ): Promise<CommunityAccessCheck> {
   try {
-    const [channelMember, groupMember] = await Promise.all([
-      bot.telegram.getChatMember(community.channelId, userId),
-      bot.telegram.getChatMember(community.discussionChatId, userId),
-    ]);
+    const channelMember = await bot.telegram.getChatMember(community.channelId, userId);
 
-    return isOwnerStatus(channelMember.status) && isOwnerStatus(groupMember.status)
-      ? 'ok'
-      : 'not_owner';
+    return isOwnerStatus(channelMember.status) ? 'ok' : 'not_owner';
   } catch (error) {
     console.error(
-      'Не удалось проверить права владельца:',
+      'Не удалось проверить права владельца канала:',
       error instanceof Error ? error.name : 'unknown'
     );
 

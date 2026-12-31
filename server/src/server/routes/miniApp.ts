@@ -11,7 +11,7 @@ import {
 import { CommunityModel, type Community } from '../../models/Community.js';
 import { DraftModel } from '../../models/Draft.js';
 import { PlaceModel } from '../../models/Place.js';
-import { checkCommunityOwner } from '../../services/communityAccess.js';
+import { checkCommunityChannelOwner } from '../../services/communityAccess.js';
 import { getCommunityKeys } from '../../services/communityKeys.js';
 import { forwardGeocode, reverseGeocode } from '../../services/geocoder.js';
 import { checkOpenWeatherKey } from '../../services/openWeather.js';
@@ -129,10 +129,10 @@ async function getOwnedCommunity(
     throw new HttpError(404, 'Сообщество не найдено');
   }
 
-  const access = await checkCommunityOwner(community, userId);
+  const access = await checkCommunityChannelOwner(community, userId);
 
   if (access === 'not_owner') {
-    throw new HttpError(403, 'Нет прав владельца канала и группы');
+    throw new HttpError(403, 'Нет прав владельца канала');
   }
 
   if (access === 'error') {

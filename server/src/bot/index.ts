@@ -260,6 +260,8 @@ bot.on('message', async (ctx, next) => {
     }
 
     let userIsOwner = false;
+    let channelStatus: string | null = null;
+    let groupStatus: string | null = null;
 
     try {
       const [channelMember, groupMember] = await Promise.all([
@@ -267,7 +269,9 @@ bot.on('message', async (ctx, next) => {
         ctx.telegram.getChatMember(linkedChatId, from.id),
       ]);
 
-      userIsOwner = isOwnerStatus(channelMember.status) && isOwnerStatus(groupMember.status);
+      channelStatus = channelMember.status;
+      groupStatus = groupMember.status;
+      userIsOwner = isOwnerStatus(channelStatus) && isOwnerStatus(groupStatus);
     } catch (error) {
       console.error(
         'Не удалось проверить права владельца:',
@@ -276,6 +280,16 @@ bot.on('message', async (ctx, next) => {
     }
 
     if (!userIsOwner) {
+      if (channelStatus === 'left') {
+        await ctx.reply(dictionary.bot.addChannelUserLeftChannel);
+        return;
+      }
+
+      if (groupStatus === 'left') {
+        await ctx.reply(dictionary.bot.addChannelUserLeftGroup);
+        return;
+      }
+
       await ctx.reply(dictionary.bot.addChannelUserNotOwner);
       return;
     }
