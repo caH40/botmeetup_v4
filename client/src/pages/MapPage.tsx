@@ -179,6 +179,7 @@ export default function MapPage() {
             center: [initial.lon, initial.lat],
             zoom: 12,
           },
+          distribution: false,
         });
 
         map.addChild(new ymaps3.YMapDefaultSchemeLayer());

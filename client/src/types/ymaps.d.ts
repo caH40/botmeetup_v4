@@ -26,7 +26,10 @@ interface YMaps3Api {
   ready: Promise<void>;
   YMap: new (
     element: HTMLElement,
-    props: { location: { center: [number, number]; zoom: number } }
+    props: {
+      location: { center: [number, number]; zoom: number };
+      distribution?: boolean;
+    }
   ) => YMaps3Map;
   YMapDefaultSchemeLayer: new (props?: Record<string, unknown>) => unknown;
   YMapDefaultFeaturesLayer: new (props?: Record<string, unknown>) => unknown;
