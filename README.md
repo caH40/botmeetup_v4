@@ -17,6 +17,7 @@ Telegram-бот и Mini App для анонсов велозаездов, про
 - Создание объявления через `/rideon`: дата в пределах 12 дней, время с шагом 30 минут, тип активности, дистанция, темп/скорость, фото, описание, место старта и место для погоды.
 - При выборе места старта погода автоматически получает то же место, если ещё не выбрана отдельно; смена старта продолжает обновлять погоду, пока погода не задана вручную.
 - Трек: автор прикладывает GPX-файл документом в личный чат. После публикации бот в группе-обсуждении присылает статическую карту маршрута с кнопкой «Открыть трек»; на публичной странице — интерактивная карта и скачивание GPX.
+- Фото объявлений, GPX-треки и PNG-карты хранятся в VK Object Storage (S3); в MongoDB остаются только ключи объектов и метаданные.
 - Карта трека на публичной странице — Leaflet/OSM; Яндекс используется только для выбора старта/погоды и геокодирования адресов.
 - Выбор точек на Яндекс.Картах 3.0 в Mini App; адрес определяется на сервере через API Геокодера.
 - Предпросмотр объявления перед публикацией.
@@ -46,7 +47,7 @@ Telegram-бот и Mini App для анонсов велозаездов, про
 
 ## Стек
 
-- **Сервер:** Node.js 26 LTS, TypeScript, Express 5, Telegraf 4.16, Mongoose 9, MongoDB, Zod, Luxon, tz-lookup.
+- **Сервер:** Node.js 26 LTS, TypeScript, Express 5, Telegraf 4.16, Mongoose 9, MongoDB, AWS SDK S3 (VK Object Storage), Zod, Luxon, tz-lookup.
 - **Клиент:** React 19, Vite 8, TypeScript, официальный Telegram WebApp JS API, Yandex Maps JS API 3.0.
 - **Инфраструктура:** nginx (HTTPS-прокси), PM2, Let's Encrypt.
 
@@ -109,6 +110,12 @@ GET https://<ваш-домен>/api/health
 | `BOT_TOKEN` | да | Токен бота от BotFather. |
 | `MONGODB` | да | Строка подключения MongoDB. |
 | `KEYS_ENCRYPTION_SECRET` | да | 64 hex-символа для шифрования ключей сообществ. |
+| `VK_AWS_CLOUD_ACCESS_ID` | да | Access ID ключа доступа VK Object Storage. |
+| `VK_AWS_CLOUD_SECRET_ID` | да | Secret ID ключа доступа VK Object Storage. |
+| `VK_AWS_BUCKET_NAME` | да | Имя бакета для фото и треков. |
+| `VK_AWS_REGION` | нет | Регион VK Object Storage, по умолчанию `ru-msk`. |
+| `VK_AWS_ENDPOINT` | нет | S3 endpoint VK, по умолчанию `https://hb.ru-msk.vkcloud-storage.ru`. |
+| `VK_AWS_ENDPOINT_DOMAIN` | нет | Домен для публичных ссылок на объекты, по умолчанию `hb.ru-msk.vkcloud-storage.ru`. |
 | `SERVER_PORT` | нет | Порт HTTP-сервера, по умолчанию `3000`. |
 | `NODE_ENV` | нет | `development`, `production` или `test`. |
 | `PROXY` | нет | Прокси для Telegram Bot API. Форматы: `host:port:login:password`, `host:port`, `http://...`. |
@@ -119,6 +126,15 @@ GET https://<ваш-домен>/api/health
 | `YANDEX_MAPS_API_KEY` | нет | Общий ключ JavaScript API v3 для каналов без собственного ключа. |
 | `YANDEX_GEOCODER_API_KEY` | нет | Общий ключ API Геокодера для каналов без собственного ключа. |
 | `OPENWEATHER_API_KEY` | нет | Общий ключ OpenWeatherMap для каналов без собственного ключа. |
+
+### VK Object Storage
+
+Фото объявлений и треков загружаются через сервер в бакет VK. В MongoDB хранятся только ключи и метаданные.
+
+- `drafts/*` — закрытые объекты черновиков. Для префикса `drafts/` нужно настроить lifecycle на удаление через 7 дней.
+- `public/*` — объекты опубликованных объявлений. Bucket policy должна разрешать `s3:GetObject` для `arn:aws:s3:::BUCKET_NAME/public/*` всем (`Principal: "*"`); запись и удаление остаются только у сервера.
+- При публикации сервер переносит фото и трек из `drafts/` в `public/`.
+- Загрузка браузером напрямую в бакет не используется; CORS для bucket на этом этапе не нужен.
 
 Сгенерировать `KEYS_ENCRYPTION_SECRET`:
 

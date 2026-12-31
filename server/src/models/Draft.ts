@@ -19,7 +19,7 @@ const draftSchema = new Schema(
     distance: { type: String, default: null },
     speed: { type: String, default: null },
     description: { type: String, default: null },
-    photoFileId: { type: String, default: null },
+    photoKey: { type: String, default: null },
     trackId: { type: Schema.Types.ObjectId, ref: 'Track', default: null },
     startPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },
     weatherPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', default: null },

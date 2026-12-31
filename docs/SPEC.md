@@ -151,7 +151,7 @@ Telegram-бот для анонсов велозаездов, пробежек �
 - `communityId`
 - `activityType` (`road | mtb | gravel | run | hiking`, обязателен; до выбора — `null`)
 - `date` (`YYYY-MM-DD` в таймзоне сообщества), `time` (`HH:mm`)
-- `distance`, `speed`, `description`, `photoFileId`
+- `distance`, `speed`, `description`, `photoKey` (ключ фото в VK Object Storage)
   - `startPlaceId`, `weatherPlaceId`
   - `trackId` (ссылка на `Track`, если автор приложил GPX)
 - `editingAnnouncementId` (если редактируем своё объявление)
@@ -162,7 +162,7 @@ Telegram-бот для анонсов велозаездов, пробежек �
 - `communityId`, `authorTelegramId`, `authorUsername`
 - `activityType` (`road | mtb | gravel | run | hiking`; у старых записей может отсутствовать)
 - `startAt: Date` (UTC), `timezone` (снимок таймзоны сообщества)
-- `distance`, `speed`, `description`, `photoFileId`
+- `distance`, `speed`, `description`, `photoKey` (ключ опубликованного фото в VK Object Storage)
   - `startPlaceId`, `weatherPlaceId`
   - `trackId`, `trackMessageId` (если есть трек и сообщение о нём в обсуждении)
 - `weather` (снимок для поста: `tempDay`, `tempMin`, `tempMax`, `humidity`,
@@ -194,13 +194,13 @@ Telegram-бот для анонсов велозаездов, пробежек �
 ### `Template`
 - `telegramUserId`
 - `activityType` (`road | mtb | gravel | run | hiking`)
-- `time`, `distance`, `speed`, `description`, `photoFileId`, `startPlaceId`,
+- `time`, `distance`, `speed`, `description`, `photoKey`, `startPlaceId`,
   `weatherPlaceId`
 - timestamps, индекс по `telegramUserId`
 
 ### `Track`
 - `token` (уникальный публичный токен страницы трека)
-- `fileName`, `gpx` (оригинал GPX), `image` (статическая карта)
+- `fileName`, `gpxKey` (оригинал GPX), `imageKey` (статическая карта) — ключи в VK Object Storage
 - `points` (упрощённая линия `[lon, lat]`), `distanceM`, `elevationGainM`
 - timestamps
 
@@ -272,7 +272,9 @@ Telegram-бот для анонсов велозаездов, пробежек �
 ### 5.3.1 Трек
 
 - Автор загружает GPX-файл (до 5 МБ) документом в личный чат бота; файл
-  разбирается на сервере, оригинал и упрощённая линия сохраняются в `Track`.
+  разбирается на сервере. Оригинал GPX и статическая PNG-карта загружаются
+  в VK Object Storage под префикс `drafts/`, в `Track` хранятся ключи объектов.
+  После публикации объекты переносятся в `public/tracks/<token>/`.
 - Сервер строит статическую карту маршрута бесплатно: OSM-тайлы + собственная
   отрисовка линии через библиотеку `staticmaps`; в подписи указывается
   атрибуция OpenStreetMap.
@@ -281,6 +283,14 @@ Telegram-бот для анонсов велозаездов, пробежек �
 - Публичная страница `/track/<token>` показывает интерактивную карту Leaflet/OSM
   (без расхода Яндекс API), дистанцию, набор высоты и кнопку «Скачать GPX».
 - Трек доступен только для опубликованных/завершённых объявлений.
+
+### 5.3.2 Фото объявления
+
+- Фото из Telegram скачивается сервером и загружается в VK Object Storage
+  под префикс `drafts/<draftId>/`; в `Draft` хранится `photoKey`.
+- При публикации фото копируется в `public/announcements/<draftId>/`; в канал
+  оно отправляется сервером, в `Announcement` сохраняется публичный `photoKey`.
+- Черновые объекты в `drafts/` удаляются после публикации или по lifecycle бакета.
 
 ### 5.4 Редактирование и удаление своих объявлений (`/edit`)
 - Список своих объявлений, доступных для действий: `published` и `cancelled`

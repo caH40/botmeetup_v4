@@ -5,6 +5,7 @@ import type { InlineKeyboardMarkup } from 'telegraf/types';
 import {
   DEFAULT_ACTIVITY_TYPE,
   DRAFT_TTL_HOURS,
+  MAX_PHOTO_FILE_BYTES,
   MAX_TRACK_FILE_BYTES,
   type ActivityType,
 } from '../config/constants.js';
@@ -19,8 +20,15 @@ import { buildAnnouncementCaption } from '../services/announcementCaption.js';
 import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
 import { checkChannelMembership } from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
-import { createTrackFromGpx } from '../services/track.js';
+import { createTrackFromGpx, promoteTrackMedia } from '../services/track.js';
 import { SharedQuotaExceededError } from '../services/sharedQuota.js';
+import {
+  deleteStorageObject,
+  DRAFT_CACHE_CONTROL,
+  getStorageObject,
+  PUBLIC_CACHE_CONTROL,
+  putStorageObject,
+} from '../services/storage.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import {
   buildWeatherSnapshot,
@@ -40,8 +48,13 @@ import { buildStartAt, getDateOptions, getTimeOptions, isStartPassed } from '../
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
 import { GpxParseError } from '../utils/gpx.js';
-import { describeTelegramError } from '../utils/telegramError.js';
+import {
+  draftPhotoStorageKey,
+  publicAnnouncementPhotoStorageKey,
+} from '../utils/storageKeys.js';
+import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
 import { downloadTelegramFile } from '../utils/telegramFile.js';
+import { sendTelegramPhoto } from '../utils/telegramPhoto.js';
 import { bot } from './instance.js';
 
 const dictionary = getDictionary();
@@ -232,7 +245,7 @@ function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
       ],
       [
         {
-          text: withCheck(t.buttonPicture, Boolean(draft.photoFileId)),
+          text: withCheck(t.buttonPicture, Boolean(draft.photoKey)),
           callback_data: CB.picture,
         },
         {
@@ -496,7 +509,7 @@ function getMissingFields(draft: DraftLean): string[] {
   if (!draft.speed) missing.push(speedButtonLabel(activityType));
   if (!draft.startPlaceId) missing.push(t.buttonStartPlace);
   if (!draft.weatherPlaceId) missing.push(t.buttonWeatherPlace);
-  if (!draft.photoFileId) missing.push(t.buttonPicture);
+  if (!draft.photoKey) missing.push(t.buttonPicture);
 
   return missing;
 }
@@ -1032,9 +1045,9 @@ async function handleSummary(ctx: Context): Promise<string | null> {
     return t.activityTypeNotAllowed;
   }
 
-  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;
+  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoKey } = draft;
 
-  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoFileId) {
+  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoKey) {
     return t.missingFields(getMissingFields(draft).join(', '));
   }
 
@@ -1073,18 +1086,25 @@ async function handleSummary(ctx: Context): Promise<string | null> {
   await clearPreviewMessage(ctx, draft);
 
   try {
-    const preview = await ctx.telegram.sendPhoto(from.id, photoFileId, {
-      caption,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            { text: t.buttonPublish, callback_data: CB.publish },
-            { text: t.buttonEdit, callback_data: CB.previewEdit },
+    const photo = await getStorageObject(photoKey);
+    const preview = await withTelegramRetry(() =>
+      sendTelegramPhoto({
+        chatId: from.id,
+        photo,
+        filename: 'photo.jpg',
+        contentType: 'image/jpeg',
+        caption,
+        parseMode: 'HTML',
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: t.buttonPublish, callback_data: CB.publish },
+              { text: t.buttonEdit, callback_data: CB.previewEdit },
+            ],
           ],
-        ],
-      },
-    });
+        },
+      })
+    );
 
     draft.previewMessageId = preview.message_id;
     await saveDraftFields(draft._id, { previewMessageId: preview.message_id });
@@ -1146,9 +1166,9 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     return t.activityTypeNotAllowed;
   }
 
-  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoFileId } = draft;
+  const { date, time, distance, speed, startPlaceId, weatherPlaceId, photoKey } = draft;
 
-  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoFileId) {
+  if (!date || !time || !distance || !speed || !startPlaceId || !weatherPlaceId || !photoKey) {
     return t.missingFields(getMissingFields(draft).join(', '));
   }
 
@@ -1196,12 +1216,34 @@ async function handlePublish(ctx: Context): Promise<string | null> {
 
   const chatId = chatIdOf(ctx);
   let channelMessageId: number | null = null;
+  let publicPhotoKey: string | null = null;
 
   try {
-    const message = await ctx.telegram.sendPhoto(community.channelId, photoFileId, {
-      caption,
-      parse_mode: 'HTML',
+    const photo = await getStorageObject(photoKey);
+    const announcementPhotoKey = publicAnnouncementPhotoStorageKey(String(draft._id));
+
+    await putStorageObject({
+      key: announcementPhotoKey,
+      body: photo,
+      contentType: 'image/jpeg',
+      cacheControl: PUBLIC_CACHE_CONTROL,
     });
+    publicPhotoKey = announcementPhotoKey;
+
+    if (draft.trackId) {
+      await promoteTrackMedia(draft.trackId);
+    }
+
+    const message = await withTelegramRetry(() =>
+      sendTelegramPhoto({
+        chatId: community.channelId,
+        photo,
+        filename: 'photo.jpg',
+        contentType: 'image/jpeg',
+        caption,
+        parseMode: 'HTML',
+      })
+    );
 
     channelMessageId = message.message_id;
 
@@ -1216,7 +1258,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
       distance,
       speed,
       description: draft.description,
-      photoFileId,
+      photoKey: announcementPhotoKey,
       startPlaceId,
       weatherPlaceId,
       weather: buildWeatherSnapshot(weather),
@@ -1229,8 +1271,18 @@ async function handlePublish(ctx: Context): Promise<string | null> {
       await deleteMessageSafe(ctx, community.channelId, channelMessageId);
     }
 
+    if (publicPhotoKey) {
+      await deleteStorageObject(publicPhotoKey).catch((cleanupError: unknown) =>
+        logError('Не удалось удалить фото после ошибки публикации:', cleanupError)
+      );
+    }
+
     return t.publishError;
   }
+
+  await deleteStorageObject(photoKey).catch((error: unknown) =>
+    logError('Не удалось удалить черновое фото после публикации:', error)
+  );
 
   if (chatId) {
     const messageIds = new Set<number>();
@@ -1478,18 +1530,45 @@ export async function handleRideonDraftInput(ctx: Context): Promise<boolean> {
   }
 
   const photos = ctx.message.photo;
-  const photoFileId = photos[photos.length - 1]?.file_id;
+  const largestPhoto = photos[photos.length - 1];
 
-  if (!photoFileId) {
+  if (!largestPhoto?.file_id) {
     await ctx.reply(t.noPhoto).catch(() => undefined);
     return true;
   }
 
-  await saveDraftFields(draft._id, { photoFileId, step: null });
-  draft.photoFileId = photoFileId;
-  draft.step = null;
-  await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
-  await showMenu(ctx, draft);
+  if (
+    typeof largestPhoto.file_size === 'number' &&
+    largestPhoto.file_size > MAX_PHOTO_FILE_BYTES
+  ) {
+    await ctx.reply(t.photoTooLarge).catch(() => undefined);
+    return true;
+  }
+
+  try {
+    const photo = await downloadTelegramFile(
+      (fileId) => ctx.telegram.getFileLink(fileId),
+      largestPhoto.file_id,
+      MAX_PHOTO_FILE_BYTES
+    );
+    const photoKey = draftPhotoStorageKey(String(draft._id));
+
+    await putStorageObject({
+      key: photoKey,
+      body: photo,
+      contentType: 'image/jpeg',
+      cacheControl: DRAFT_CACHE_CONTROL,
+    });
+    await saveDraftFields(draft._id, { photoKey, step: null });
+    draft.photoKey = photoKey;
+    draft.step = null;
+    await deleteMessageSafe(ctx, from.id, ctx.message.message_id);
+    await showMenu(ctx, draft);
+  } catch (error) {
+    logError('Не удалось сохранить фото /rideon:', error);
+    await ctx.reply(t.photoUploadError).catch(() => undefined);
+  }
+
   return true;
 }
 

@@ -16,6 +16,7 @@ export type SendTelegramPhotoArgs = {
   chatId: number;
   photo: Buffer;
   filename?: string;
+  contentType?: string;
   caption?: string;
   parseMode?: 'HTML' | 'MarkdownV2';
   replyToMessageId?: number;
@@ -33,7 +34,7 @@ export async function sendTelegramPhoto(
   form.append('chat_id', String(args.chatId));
   form.append('photo', args.photo, {
     filename: args.filename ?? 'photo.png',
-    contentType: 'image/png',
+    contentType: args.contentType ?? 'image/png',
   });
 
   if (args.caption) {
@@ -61,7 +62,7 @@ export async function sendTelegramPhoto(
       headers: form.getHeaders(),
       ...(agent ? { httpsAgent: agent } : {}),
       proxy: false,
-      timeout: 30_000,
+      timeout: 60_000,
       maxBodyLength: Infinity,
       maxContentLength: Infinity,
       validateStatus: () => true,

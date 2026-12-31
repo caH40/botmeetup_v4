@@ -3,8 +3,8 @@ import { Router } from 'express';
 import { AnnouncementModel } from '../../models/Announcement.js';
 import { CommunityModel } from '../../models/Community.js';
 import { TrackModel } from '../../models/Track.js';
+import { buildPublicStorageUrl, getStorageObject } from '../../services/storage.js';
 import { HttpError } from '../../utils/http.js';
-import { toBuffer } from '../../utils/mongoBuffer.js';
 
 export const trackRouter = Router();
 
@@ -47,7 +47,7 @@ trackRouter.get('/:token', async (req, res) => {
       distanceM: track.distanceM,
       elevationGainM: track.elevationGainM,
       points: track.points,
-      imageUrl: `/api/track/${track.token}/image`,
+      imageUrl: buildPublicStorageUrl(track.imageKey),
     },
     community: {
       title: community.title,
@@ -58,7 +58,7 @@ trackRouter.get('/:token', async (req, res) => {
 trackRouter.get('/:token/image', async (req, res) => {
   const { track } = await findPublishedTrack(String(req.params.token ?? ''));
 
-  res.type('image/png').send(toBuffer(track.image));
+  res.type('image/png').send(await getStorageObject(track.imageKey));
 });
 
 trackRouter.get('/:token/gpx', async (req, res) => {
@@ -71,5 +71,5 @@ trackRouter.get('/:token/gpx', async (req, res) => {
     'Content-Disposition',
     `attachment; filename="${asciiName || 'track.gpx'}"; filename*=UTF-8''${encodeURIComponent(originalName)}`
   );
-  res.send(toBuffer(track.gpx));
+  res.send(await getStorageObject(track.gpxKey));
 });

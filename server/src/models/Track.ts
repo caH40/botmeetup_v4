@@ -4,8 +4,8 @@ const trackSchema = new Schema(
   {
     token: { type: String, required: true, unique: true, index: true },
     fileName: { type: String, default: 'track.gpx' },
-    gpx: { type: Buffer, required: true },
-    image: { type: Buffer, required: true },
+    gpxKey: { type: String, required: true },
+    imageKey: { type: String, required: true },
     points: { type: [[Number]], default: [] },
     distanceM: { type: Number, default: 0 },
     elevationGainM: { type: Number, default: 0 },

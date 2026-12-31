@@ -40,7 +40,7 @@ const announcementSchema = new Schema(
     distance: { type: String, required: true },
     speed: { type: String, required: true },
     description: { type: String, default: null },
-    photoFileId: { type: String, required: true },
+    photoKey: { type: String, required: true },
     trackId: { type: Schema.Types.ObjectId, ref: 'Track', default: null },
     trackMessageId: { type: Number, default: null },
     startPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },

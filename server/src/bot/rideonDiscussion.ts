@@ -18,10 +18,10 @@ import {
   resolvePollVoter,
 } from '../utils/pollVoter.js';
 import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
-import { toBuffer } from '../utils/mongoBuffer.js';
 import { sendTelegramPhoto } from '../utils/telegramPhoto.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { bot } from './instance.js';
+import { getStorageObject } from '../services/storage.js';
 
 const dictionary = getDictionary();
 const t = dictionary.bot.rideon;
@@ -178,11 +178,12 @@ async function createTrackMessage(args: {
     return;
   }
 
+  const image = await getStorageObject(track.imageKey);
   const message = await withTelegramRetry(
     () =>
       sendTelegramPhoto({
         chatId: args.discussionChatId,
-        photo: toBuffer(track.image),
+        photo: image,
         filename: 'track.png',
         caption: t.trackPhotoCaption(formatTrackDistance(track.distanceM)),
         parseMode: 'HTML',
