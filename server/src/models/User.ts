@@ -9,6 +9,7 @@ const userSchema = new Schema(
     languageCode: { type: String, default: null },
     lastCommunityId: { type: Schema.Types.ObjectId, ref: 'Community', default: null },
     pendingAction: { type: String, default: null },
+    editListMessageIds: { type: [Number], default: [] },
   },
   { timestamps: true }
 );

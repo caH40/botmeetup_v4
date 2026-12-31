@@ -294,9 +294,9 @@ Telegram `initData`. Тела проверяются Zod; ошибки — `Http
 |---|---|
 | `Community` | `channelId` и `discussionChatId` уникальны; `ownerTelegramId`; `city`, `timezone`, `activityTypes`, `keys`, `isActive` |
 | `CommunityMember` | Уникальная пара `(communityId, telegramUserId)`, роли `owner` / `moderator`; правами сейчас не управляет |
-| `User` | Уникальный `telegramId`, профиль, `lastCommunityId`, строковое состояние `pendingAction` |
+| `User` | Уникальный `telegramId`, профиль, `lastCommunityId`, строковое состояние `pendingAction`, ID карточек списка `/edit` в `editListMessageIds` |
 | `Draft` | Уникальный `telegramUserId`; `expiresAt` TTL; `date/time` — локальные строки, остальные поля — выбранные значения или ObjectId |
-| `Announcement` | `startAt` — UTC; `timezone` — снимок; `photoKey`; места; внешние id Telegram; `weather` — снимок; статус и временные метки |
+| `Announcement` | `startAt` — UTC; `timezone` — снимок; `photoKey`; `cancelledPhotoKey` — фото с лентой отмены; места; внешние id Telegram; `weather` — снимок; статус и временные метки |
 | `Place` | Уникальный `coordKey` (5 знаков после запятой, около метра); имя, описание, полный текст адреса, координаты |
 | `Poll` | Один на объявление; уникальный `pollTelegramId`; массив голосов пользователей и каналов |
 | `WeatherForecast` | Уникальная пара `(placeId, date)`; `fetchedAt`, TTL `expiresAt`; нормализованные поля провайдера |

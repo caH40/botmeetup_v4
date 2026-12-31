@@ -41,6 +41,7 @@ const announcementSchema = new Schema(
     speed: { type: String, required: true },
     description: { type: String, default: null },
     photoKey: { type: String, required: true },
+    cancelledPhotoKey: { type: String, default: null },
     trackId: { type: Schema.Types.ObjectId, ref: 'Track', default: null },
     trackMessageId: { type: Number, default: null },
     startPlaceId: { type: Schema.Types.ObjectId, ref: 'Place', required: true },

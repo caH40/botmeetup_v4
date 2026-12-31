@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cancelledAnnouncementPhotoStorageKey,
   draftPhotoStorageKey,
   draftTrackStorageKeys,
   publicAnnouncementPhotoStorageKey,
@@ -12,6 +13,9 @@ describe('storageKeys', () => {
     expect(draftPhotoStorageKey('draft-1')).toBe('drafts/draft-1/photo.jpg');
     expect(publicAnnouncementPhotoStorageKey('draft-1')).toBe(
       'public/announcements/draft-1/photo.jpg'
+    );
+    expect(cancelledAnnouncementPhotoStorageKey('announcement-1')).toBe(
+      'public/announcements/announcement-1/cancelled.jpg'
     );
   });
 

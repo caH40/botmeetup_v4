@@ -11,6 +11,10 @@ export function publicAnnouncementPhotoStorageKey(draftId: string): string {
   return `public/announcements/${draftId}/photo.jpg`;
 }
 
+export function cancelledAnnouncementPhotoStorageKey(announcementId: string): string {
+  return `public/announcements/${announcementId}/cancelled.jpg`;
+}
+
 export function draftTrackStorageKeys(token: string): TrackStorageKeys {
   return {
     gpxKey: `drafts/tracks/${token}/track.gpx`,

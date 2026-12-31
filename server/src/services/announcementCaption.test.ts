@@ -85,8 +85,15 @@ describe('buildAnnouncementCaption', () => {
     expect(caption).toContain('Темп:</b> 5:30/км;');
   });
 
-  it('добавляет пометку об отмене', () => {
+  it.each([
+    ['road', '❗️❗️❗️Данный заезд отменён!'],
+    ['mtb', '❗️❗️❗️Данный заезд отменён!'],
+    ['gravel', '❗️❗️❗️Данный заезд отменён!'],
+    ['run', '❗️❗️❗️Данный забег отменён!'],
+    ['hiking', '❗️❗️❗️Данный хайкинг отменён!'],
+  ] as const)('добавляет пометку об отмене для типа %s', (activityType, banner) => {
     const caption = buildAnnouncementCaption({
+      activityType,
       startAt,
       timezone: 'Europe/Moscow',
       description: 'Покатушка',
@@ -99,7 +106,7 @@ describe('buildAnnouncementCaption', () => {
       cancelled: true,
     });
 
-    expect(caption.startsWith('<b>Заезд отменён</b>\n\n')).toBe(true);
+    expect(caption.startsWith(`<b>${banner}</b>\n\n`)).toBe(true);
   });
 
   it('экранирует HTML в пользовательском описании', () => {

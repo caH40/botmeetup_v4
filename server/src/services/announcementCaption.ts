@@ -136,7 +136,14 @@ export function buildAnnouncementCaption(input: AnnouncementCaptionInput): strin
   const lines: string[] = [];
 
   if (input.cancelled) {
-    lines.push(`<b>${t.cancelledBanner}</b>`, '');
+    const cancelledBanner =
+      input.activityType === 'run'
+        ? t.cancelledBannerRun
+        : input.activityType === 'hiking'
+          ? t.cancelledBannerHiking
+          : t.cancelledBannerRide;
+
+    lines.push(`<b>${cancelledBanner}</b>`, '');
   }
 
   lines.push(description);
