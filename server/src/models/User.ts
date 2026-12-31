@@ -10,6 +10,10 @@ const userSchema = new Schema(
     lastCommunityId: { type: Schema.Types.ObjectId, ref: 'Community', default: null },
     pendingAction: { type: String, default: null },
     editListMessageIds: { type: [Number], default: [] },
+    hiddenTemplateAnnouncementIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Announcement' }],
+      default: [],
+    },
   },
   { timestamps: true }
 );

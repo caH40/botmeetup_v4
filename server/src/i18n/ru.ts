@@ -105,6 +105,7 @@ export const ru = {
       buttonPicture: 'Картинка',
       buttonDescription: 'Описание',
       buttonTrack: 'Трек',
+      buttonUseTemplate: '📋 Использовать шаблон',
       buttonSummary: 'Сводные данные',
       buttonPublish: 'Опубликовать',
       buttonSaveChanges: 'Сохранить изменения',
@@ -126,6 +127,16 @@ export const ru = {
       trackParseError:
         'Не удалось разобрать GPX. Проверьте, что в файле есть несколько точек маршрута.',
       trackUploadError: 'Не удалось сохранить трек. Попробуйте ещё раз.',
+      templateTitle: 'Выберите завершённое объявление как шаблон:',
+      templateHint:
+        'Дата и время старта не копируются — их нужно выбрать заново. Кнопка «Удалить» убирает объявление только из шаблонов.',
+      templateNone: 'У вас нет завершённых объявлений, подходящих для шаблона.',
+      templateNotFound: 'Шаблон недоступен. Выберите другое объявление.',
+      templateApplied: 'Шаблон применён. Выберите дату и время старта.',
+      templateRemoved:
+        'Шаблон убран из списка. Объявление осталось в канале и истории.',
+      templateUseButton: (label: string): string => `✅ Использовать · ${label}`,
+      templateDeleteButton: '🗑 Удалить',
       trackOpenButton: 'Открыть трек',
       trackCaption: {
         title: 'Маршрут',

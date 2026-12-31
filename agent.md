@@ -294,7 +294,7 @@ Telegram `initData`. Тела проверяются Zod; ошибки — `Http
 |---|---|
 | `Community` | `channelId` и `discussionChatId` уникальны; `ownerTelegramId`; `city`, `timezone`, `activityTypes`, `keys`, `isActive` |
 | `CommunityMember` | Уникальная пара `(communityId, telegramUserId)`, роли `owner` / `moderator`; правами сейчас не управляет |
-| `User` | Уникальный `telegramId`, профиль, `lastCommunityId`, строковое состояние `pendingAction`, ID карточек списка `/edit` в `editListMessageIds` |
+| `User` | Уникальный `telegramId`, профиль, `lastCommunityId`, строковое состояние `pendingAction`, ID карточек списка `/edit` в `editListMessageIds`, скрытые из шаблонов объявления в `hiddenTemplateAnnouncementIds` |
 | `Draft` | Уникальный `telegramUserId`; `expiresAt` TTL; `date/time` — локальные строки, остальные поля — выбранные значения или ObjectId |
 | `Announcement` | `startAt` — UTC; `timezone` — снимок; `photoKey`; `cancelledPhotoKey` — фото с лентой отмены; места; внешние id Telegram; `weather` — снимок; статус и временные метки |
 | `Place` | Уникальный `coordKey` (5 знаков после запятой, около метра); имя, описание, полный текст адреса, координаты |
@@ -302,7 +302,7 @@ Telegram `initData`. Тела проверяются Zod; ошибки — `Http
 | `WeatherForecast` | Уникальная пара `(placeId, date)`; `fetchedAt`, TTL `expiresAt`; нормализованные поля провайдера |
 | `Track` | Уникальный `token`; ключи S3, `[lon, lat]` точки, дистанция и набор высоты в метрах |
 | `ApiUsage` | Уникальная пара `(service, day)`; счётчик общих квот |
-| `Template` | Модель и экспорт есть, но сценарии шаблонов не реализованы и модель в коде не используется |
+| `Template` | Модель и экспорт есть, но сценарии шаблонов используют завершённые `Announcement`; модель в коде не используется |
 
 Инварианты, которые нужно сохранять:
 
@@ -389,7 +389,8 @@ ESLint — recommended для JS и TypeScript; неиспользуемые п�
   `Announcement.cancelledAt`, `deletedAt`, `finishedAt`, статусы `cancelled`/`deleted`,
   `Draft.editingAnnouncementId` и модель `Template` — задел; код их не заполняет (выставляется
   только `finished` планировщиком).
-- Шаблоны и «использовать предыдущее объявление» не реализованы, несмотря на модель.
+- Шаблоны реализованы через завершённые `Announcement` (последние 10, фильтр по типу
+  активности, скрытие через `User.hiddenTemplateAnnouncementIds`); `Template` не используется.
 - Лимит «до 5 сообществ» из ТЗ в коде не enforced. Механизма деактивации сообщества
   (`isActive: false`) в приложении тоже нет, хотя фильтры по `isActive` есть.
 - Удалить/очистить отдельный ключ через API нельзя: `PUT .../keys` принимает только непустые

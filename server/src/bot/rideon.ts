@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { Types } from 'mongoose';
 import type { Context } from 'telegraf';
 import type { InlineKeyboardMarkup } from 'telegraf/types';
@@ -17,6 +18,11 @@ import { DraftModel, type Draft } from '../models/Draft.js';
 import { PlaceModel, type Place } from '../models/Place.js';
 import { UserModel } from '../models/User.js';
 import { buildAnnouncementCaption } from '../services/announcementCaption.js';
+import {
+  copyAnnouncementPhotoToDraft,
+  hideFinishedAnnouncementFromTemplates,
+  listFinishedAnnouncementsForTemplate,
+} from '../services/announcementTemplates.js';
 import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
 import {
   countParticipants,
@@ -67,6 +73,7 @@ import {
 import { buildPublicUrl } from '../utils/url.js';
 import { escapeHtml } from '../utils/html.js';
 import { GpxParseError } from '../utils/gpx.js';
+import { buildTemplateDraftFields } from '../utils/templateDraft.js';
 import {
   draftPhotoStorageKey,
   publicAnnouncementPhotoStorageKey,
@@ -101,6 +108,7 @@ const CB = {
   description: 'ride_description',
   track: 'ride_track',
   summary: 'ride_summary',
+  templateList: 'ride_template_list',
   back: 'ride_back',
   previewEdit: 'ride_preview_edit',
   publish: 'ride_publish',
@@ -109,6 +117,8 @@ const CB = {
   setDistancePrefix: 'ride_setdistance:',
   setSpeedPrefix: 'ride_setspeed:',
   setActivityTypePrefix: 'ride_settype:',
+  setTemplatePrefix: 'ride_settemplate:',
+  deleteTemplatePrefix: 'ride_deletetemplate:',
 } as const;
 
 function chatIdOf(ctx: Context): number | null {
@@ -279,6 +289,16 @@ function buildMenuKeyboard(draft: DraftLean): InlineKeyboardMarkup {
           callback_data: CB.track,
         },
       ],
+      ...(draft.editingAnnouncementId
+        ? []
+        : [
+            [
+              {
+                text: t.buttonUseTemplate,
+                callback_data: CB.templateList,
+              },
+            ],
+          ]),
       [{ text: t.buttonSummary, callback_data: CB.summary }],
     ],
   };
@@ -830,6 +850,185 @@ async function handleCommunitySelection(ctx: Context): Promise<string | null> {
   await startDraft(ctx, from.id, readyCommunity);
 
   return null;
+}
+
+function formatTemplateDate(announcement: AnnouncementLean): string {
+  const date = DateTime.fromJSDate(announcement.startAt)
+    .setZone(announcement.timezone)
+    .setLocale('ru');
+
+  return date.isValid ? date.toFormat('dd.MM.yyyy') : '—';
+}
+
+function buildTemplateButtonLabel(announcement: AnnouncementLean): string {
+  const typeLabel = isActivityType(announcement.activityType)
+    ? activityTypeLabel(announcement.activityType)
+    : '—';
+
+  return `${formatTemplateDate(announcement)} · ${typeLabel} · ${announcement.distance}`;
+}
+
+async function showTemplatePicker(
+  ctx: Context,
+  draft: DraftLean,
+  community: CommunityLean
+): Promise<boolean> {
+  const templates = await listFinishedAnnouncementsForTemplate(
+    draft.telegramUserId,
+    getCommunityActivityTypes(community)
+  );
+
+  if (!templates.length) {
+    return false;
+  }
+
+  const keyboard: InlineKeyboardMarkup = {
+    inline_keyboard: [
+      ...templates.map((announcement) => [
+        {
+          text: t.templateUseButton(buildTemplateButtonLabel(announcement)),
+          callback_data: `${CB.setTemplatePrefix}${String(announcement._id)}`,
+        },
+        {
+          text: t.templateDeleteButton,
+          callback_data: `${CB.deleteTemplatePrefix}${String(announcement._id)}`,
+        },
+      ]),
+      backRow(),
+    ],
+  };
+
+  await showOptions(ctx, draft, `${t.templateTitle}\n\n${t.templateHint}`, keyboard);
+
+  return true;
+}
+
+async function handleTemplateList(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+
+  if (!from) {
+    return null;
+  }
+
+  const draft = await getDraftForUser(from.id);
+
+  if (!draft) {
+    return t.draftNotFound;
+  }
+
+  if (draft.editingAnnouncementId) {
+    return t.notActual;
+  }
+
+  const community = await getCommunity(draft.communityId);
+
+  if (!community) {
+    return t.draftNotFound;
+  }
+
+  const shown = await showTemplatePicker(ctx, draft, community);
+
+  return shown ? null : t.templateNone;
+}
+
+async function handleTemplateDelete(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const matched = matchValue(ctx);
+
+  if (!from || !matched || !Types.ObjectId.isValid(matched)) {
+    return t.notActual;
+  }
+
+  const draft = await getDraftForUser(from.id);
+
+  if (!draft) {
+    return t.draftNotFound;
+  }
+
+  if (draft.editingAnnouncementId) {
+    return t.notActual;
+  }
+
+  const community = await getCommunity(draft.communityId);
+
+  if (!community) {
+    return t.draftNotFound;
+  }
+
+  const source = await AnnouncementModel.findOne({
+    _id: matched,
+    authorTelegramId: from.id,
+    status: 'finished',
+  }).lean<AnnouncementLean>();
+
+  if (!source) {
+    return t.templateNotFound;
+  }
+
+  await hideFinishedAnnouncementFromTemplates(from.id, source._id);
+
+  const shown = await showTemplatePicker(ctx, draft, community);
+
+  if (!shown) {
+    await showMenu(ctx, draft);
+  }
+
+  return t.templateRemoved;
+}
+
+async function handleTemplateSelection(ctx: Context): Promise<string | null> {
+  const from = ctx.from;
+  const matched = matchValue(ctx);
+
+  if (!from || !matched || !Types.ObjectId.isValid(matched)) {
+    return t.notActual;
+  }
+
+  const draft = await getDraftForUser(from.id);
+
+  if (!draft) {
+    return t.draftNotFound;
+  }
+
+  if (draft.editingAnnouncementId) {
+    return t.notActual;
+  }
+
+  const community = await getCommunity(draft.communityId);
+
+  if (!community) {
+    return t.draftNotFound;
+  }
+
+  const source = await AnnouncementModel.findOne({
+    _id: matched,
+    authorTelegramId: from.id,
+    status: 'finished',
+  }).lean<AnnouncementLean>();
+
+  if (
+    !source ||
+    !isActivityType(source.activityType) ||
+    !getCommunityActivityTypes(community).includes(source.activityType)
+  ) {
+    return t.templateNotFound;
+  }
+
+  let photoKey: string;
+
+  try {
+    photoKey = await copyAnnouncementPhotoToDraft(source.photoKey, String(draft._id));
+  } catch (error) {
+    logError('Не удалось скопировать фото шаблона:', error);
+    return t.photoUploadError;
+  }
+
+  const fields = buildTemplateDraftFields(source, photoKey);
+  await saveDraftFields(draft._id, fields);
+  Object.assign(draft, fields);
+  await showMenu(ctx, draft);
+
+  return t.templateApplied;
 }
 
 async function handleDateOptions(ctx: Context): Promise<string | null> {
@@ -1770,6 +1969,15 @@ export function registerRideon(): void {
 
   bot.action(/^ride_community:(.+)$/, (ctx) =>
     runCallback(ctx, () => handleCommunitySelection(ctx))
+  );
+  bot.action(CB.templateList, (ctx) =>
+    runCallback(ctx, () => handleTemplateList(ctx))
+  );
+  bot.action(/^ride_settemplate:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleTemplateSelection(ctx))
+  );
+  bot.action(/^ride_deletetemplate:(.+)$/, (ctx) =>
+    runCallback(ctx, () => handleTemplateDelete(ctx))
   );
   bot.action(CB.date, (ctx) => runCallback(ctx, () => handleDateOptions(ctx)));
   bot.action(CB.time, (ctx) => runCallback(ctx, () => handleTimeOptions(ctx)));
