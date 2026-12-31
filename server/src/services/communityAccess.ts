@@ -59,6 +59,13 @@ export async function checkCommunityChannelOwner(
   }
 }
 
+export type CommunityDiscussionCheck =
+  | 'ok'
+  | 'no_link'
+  | 'mismatch'
+  | 'bot_not_admin'
+  | 'error';
+
 /**
  * Проверяет, что Telegram всё ещё связывает канал с группой из записи сообщества
  * и что бот остаётся администратором этой группы.
@@ -66,27 +73,45 @@ export async function checkCommunityChannelOwner(
 export async function checkCommunityDiscussionLink(
   community: Pick<Community, 'channelId' | 'discussionChatId'>,
   botId: number
-): Promise<boolean> {
-  try {
-    const [channel, botMember] = await Promise.all([
-      bot.telegram.getChat(community.channelId),
-      bot.telegram.getChatMember(community.discussionChatId, botId),
-    ]);
+): Promise<CommunityDiscussionCheck> {
+  const [channelResult, botMemberResult] = await Promise.allSettled([
+    bot.telegram.getChat(community.channelId),
+    bot.telegram.getChatMember(community.discussionChatId, botId),
+  ]);
 
-    if (channel.type !== 'channel') {
-      return false;
-    }
-
-    return (
-      channel.linked_chat_id === community.discussionChatId &&
-      isAdminStatus(botMember.status)
-    );
-  } catch (error) {
+  if (channelResult.status === 'rejected') {
     console.error(
       'Не удалось проверить привязку группы обсуждения:',
-      error instanceof Error ? error.name : 'unknown'
+      channelResult.reason instanceof Error ? channelResult.reason.name : 'unknown'
     );
 
-    return false;
+    return 'error';
   }
+
+  const channel = channelResult.value;
+
+  if (channel.type !== 'channel') {
+    return 'error';
+  }
+
+  if (!channel.linked_chat_id) {
+    return 'no_link';
+  }
+
+  if (channel.linked_chat_id !== community.discussionChatId) {
+    return 'mismatch';
+  }
+
+  if (botMemberResult.status === 'rejected') {
+    console.error(
+      'Не удалось проверить права бота в группе обсуждения:',
+      botMemberResult.reason instanceof Error
+        ? botMemberResult.reason.name
+        : 'unknown'
+    );
+
+    return 'bot_not_admin';
+  }
+
+  return isAdminStatus(botMemberResult.value.status) ? 'ok' : 'bot_not_admin';
 }

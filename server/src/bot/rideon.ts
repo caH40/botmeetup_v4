@@ -805,10 +805,26 @@ async function handleCommunitySelection(ctx: Context): Promise<string | null> {
     }
   }
 
-  const discussionLinked = await discussionLinkPromise;
+  const discussionCheck = await discussionLinkPromise;
 
-  if (!discussionLinked) {
-    return t.discussionUnavailable;
+  if (discussionCheck !== 'ok' && discussionCheck !== 'error' && !isOwner) {
+    return t.discussionUnavailableForUser;
+  }
+
+  if (discussionCheck === 'no_link') {
+    return t.discussionLinkMissing;
+  }
+
+  if (discussionCheck === 'mismatch') {
+    return t.discussionLinkMismatch;
+  }
+
+  if (discussionCheck === 'bot_not_admin') {
+    return t.discussionBotNotAdmin;
+  }
+
+  if (discussionCheck !== 'ok') {
+    return t.discussionLinkError;
   }
 
   await startDraft(ctx, from.id, readyCommunity);
