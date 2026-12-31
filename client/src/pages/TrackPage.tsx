@@ -6,6 +6,9 @@ import { getPublicTrack, type PublicTrack } from '../api/client';
 import { ui } from '../i18n';
 import { getErrorMessage } from '../utils/errors';
 
+const LEAFLET_ATTRIBUTION =
+  '<a href="https://leafletjs.com" title="A JavaScript library for interactive maps">Leaflet</a>';
+
 function getToken(): string | null {
   const match = window.location.pathname.match(/^\/track\/([^/]+)\/?$/);
 
@@ -76,6 +79,7 @@ export default function TrackPage() {
       zoomControl: true,
       attributionControl: true,
     });
+    map.attributionControl.setPrefix(LEAFLET_ATTRIBUTION);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution:
