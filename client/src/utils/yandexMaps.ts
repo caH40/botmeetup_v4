@@ -1,4 +1,7 @@
 let scriptPromise: Promise<void> | null = null;
+let zoomControlPromise: Promise<
+  typeof import('@yandex/ymaps3-default-ui-theme')['YMapZoomControl']
+> | null = null;
 
 export function loadYandexMaps(apiKey: string): Promise<void> {
   if (window.ymaps3) {
@@ -25,6 +28,21 @@ export function loadYandexMaps(apiKey: string): Promise<void> {
   });
 
   return scriptPromise;
+}
+
+export function loadYandexZoomControl(): Promise<
+  typeof import('@yandex/ymaps3-default-ui-theme')['YMapZoomControl']
+> {
+  if (!zoomControlPromise) {
+    zoomControlPromise = import('@yandex/ymaps3-default-ui-theme')
+      .then(({ YMapZoomControl }) => YMapZoomControl)
+      .catch((error: unknown) => {
+        zoomControlPromise = null;
+        throw error;
+      });
+  }
+
+  return zoomControlPromise;
 }
 
 export function withTimeout<T>(

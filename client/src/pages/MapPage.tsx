@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import '@yandex/ymaps3-default-ui-theme/dist/esm/index.css';
 
 import {
   getMapSession,
@@ -12,7 +13,11 @@ import {
 import { ui } from '../i18n';
 import { getErrorMessage } from '../utils/errors';
 import { getWebApp, useMainButton } from '../utils/telegram';
-import { loadYandexMaps, withTimeout } from '../utils/yandexMaps';
+import {
+  loadYandexMaps,
+  loadYandexZoomControl,
+  withTimeout,
+} from '../utils/yandexMaps';
 
 const TITLE_BY_ENTITY: Record<Entity, string> = {
   start: ui.map.titleStart,
@@ -199,6 +204,27 @@ export default function MapPage() {
 
         if (!cancelled) {
           setMapStatus('ready');
+        }
+
+        try {
+          const YMapZoomControl = await loadYandexZoomControl();
+
+          if (cancelled) {
+            return;
+          }
+
+          const zoomControls = new ymaps3.YMapControls({
+            position: 'right',
+            orientation: 'vertical',
+          });
+
+          zoomControls.addChild(new YMapZoomControl());
+          map.addChild(zoomControls);
+        } catch (zoomError) {
+          console.error(
+            'Не удалось добавить управление масштабом карты:',
+            getErrorMessage(zoomError)
+          );
         }
       } catch (mapError) {
         if (!cancelled) {

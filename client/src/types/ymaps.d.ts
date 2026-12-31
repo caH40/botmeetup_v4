@@ -5,6 +5,10 @@ interface YMaps3Map {
   destroy(): void;
 }
 
+interface YMaps3Controls {
+  addChild(child: unknown): YMaps3Controls;
+}
+
 interface YMaps3Marker {
   update(props: { coordinates: [number, number] }): void;
 }
@@ -31,6 +35,10 @@ interface YMaps3Api {
     element: HTMLElement
   ) => YMaps3Marker;
   YMapListener: new (props: YMaps3ListenerProps) => unknown;
+  YMapControls: new (props?: {
+    position?: string;
+    orientation?: 'vertical' | 'horizontal';
+  }) => YMaps3Controls;
 }
 
 interface Window {

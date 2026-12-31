@@ -17,8 +17,9 @@ import {
   pollVoterDisplayName,
   resolvePollVoter,
 } from '../utils/pollVoter.js';
-import { describeTelegramError } from '../utils/telegramError.js';
+import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
 import { toBuffer } from '../utils/mongoBuffer.js';
+import { sendTelegramPhoto } from '../utils/telegramPhoto.js';
 import { buildPublicUrl } from '../utils/url.js';
 import { bot } from './instance.js';
 
@@ -87,14 +88,11 @@ async function createPollForAnnouncement(args: {
       : args.announcement.activityType === 'hiking'
         ? t.pollQuestionHiking
         : t.pollQuestion;
-  const pollMessage = await bot.telegram.sendPoll(
-    args.discussionChatId,
-    question,
-    options,
-    {
+  const pollMessage = await withTelegramRetry(() =>
+    bot.telegram.sendPoll(args.discussionChatId, question, options, {
       is_anonymous: false,
       reply_parameters: { message_id: args.discussionMessageId },
-    }
+    })
   );
 
   await PollModel.create({
@@ -151,11 +149,13 @@ async function createWeatherMessage(args: {
     updatedAt: args.announcement.weather?.updatedAt ?? null,
     timezone: args.community.timezone ?? undefined,
   });
-  const message = await bot.telegram.sendMessage(args.discussionChatId, text, {
-    parse_mode: 'HTML',
-    link_preview_options: { is_disabled: true },
-    reply_parameters: { message_id: args.discussionMessageId },
-  });
+  const message = await withTelegramRetry(() =>
+    bot.telegram.sendMessage(args.discussionChatId, text, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      reply_parameters: { message_id: args.discussionMessageId },
+    })
+  );
 
   await AnnouncementModel.updateOne(
     { _id: args.announcement._id },
@@ -178,24 +178,27 @@ async function createTrackMessage(args: {
     return;
   }
 
-  const message = await bot.telegram.sendPhoto(
-    args.discussionChatId,
-    { source: toBuffer(track.image), filename: 'track.png' },
-    {
-      caption: t.trackPhotoCaption(formatTrackDistance(track.distanceM)),
-      parse_mode: 'HTML',
-      reply_parameters: { message_id: args.discussionMessageId },
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: t.trackOpenButton,
-              url: buildPublicUrl(`/track/${track.token}`),
-            },
+  const message = await withTelegramRetry(
+    () =>
+      sendTelegramPhoto({
+        chatId: args.discussionChatId,
+        photo: toBuffer(track.image),
+        filename: 'track.png',
+        caption: t.trackPhotoCaption(formatTrackDistance(track.distanceM)),
+        parseMode: 'HTML',
+        replyToMessageId: args.discussionMessageId,
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              {
+                text: t.trackOpenButton,
+                url: buildPublicUrl(`/track/${track.token}`),
+              },
+            ],
           ],
-        ],
-      },
-    }
+        },
+      }),
+    { attempts: 3 }
   );
 
   await AnnouncementModel.updateOne(
