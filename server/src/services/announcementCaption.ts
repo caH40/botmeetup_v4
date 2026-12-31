@@ -47,6 +47,12 @@ export function getPlaceLabel(
   return label || place.text || place.name || '—';
 }
 
+export function getWeatherPlaceLabel(
+  place: Pick<PlaceForCaption, 'name'>
+): string {
+  return place.name?.trim() || 'Место';
+}
+
 export function getYandexMapLink(
   coords?: { lat: number; lon: number } | null
 ): string {
@@ -143,7 +149,7 @@ export function buildAnnouncementCaption(input: AnnouncementCaptionInput): strin
 
   if (weatherText) {
     lines.push(
-      `<b>Погода (<a href='${weatherLink}'>${escapeHtml(getPlaceLabel(input.weatherPlace))}</a>):</b> ${weatherText};`
+      `<b>Погода (<a href='${weatherLink}'>${escapeHtml(getWeatherPlaceLabel(input.weatherPlace))}</a>):</b> ${weatherText};`
     );
   }
 

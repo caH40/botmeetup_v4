@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAnnouncementCaption,
   formatWeatherInline,
+  getWeatherPlaceLabel,
 } from './announcementCaption.js';
 
 const startPlace = {
@@ -56,6 +57,8 @@ describe('buildAnnouncementCaption', () => {
     expect(caption).toContain('https://yandex.ru/maps/?pt=43.061,44.039&z=16&l=map');
     expect(caption).toContain('Парк «Цветник» Пятигорск');
     expect(caption).toContain('Погода');
+    expect(caption).toContain(">Пятигорск</a>):</b>");
+    expect(caption).not.toContain('Гора Машук');
     expect(caption).toContain('облачно, +18°C (от +12°C до +21°C), ветер 4 м/с');
     expect(caption).toContain('влажность 65%');
     expect(caption).toContain('осадки 20%');
@@ -131,5 +134,11 @@ describe('formatWeatherInline', () => {
         description: null,
       })
     ).toBe('+0°C (от +0°C до +0°C), ветер 0 м/с, влажность 0%, осадки 0%');
+  });
+});
+
+describe('getWeatherPlaceLabel', () => {
+  it('возвращает «Место», если название населённого пункта не задано', () => {
+    expect(getWeatherPlaceLabel({ name: '   ' })).toBe('Место');
   });
 });
