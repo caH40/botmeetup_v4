@@ -16,8 +16,8 @@ export const ru = {
       'Бот не является администратором канала или привязанной группы. Добавьте бота администратором и в канал, и в группу.',
     addChannelUserNotAdmin: 'Вы должны быть администратором и канала, и привязанной группы.',
     addChannelAlreadyRegistered: 'Этот канал уже подключён к боту.',
-    addChannelSuccess: (title: string, days: number): string =>
-      `Канал «${title}» подключён. Настройте город, таймзону и ключи в мини-приложении. Пока своих ключей нет, ${days} дн. действуют общие ключи.`,
+    addChannelSuccess: (title: string): string =>
+      `Канал «${title}» подключён. Настройте город, таймзону и ключи в мини-приложении. Без своих ключей доступны общие ключи с суточными лимитами.`,
     addChannelUnknownError: 'Не удалось подключить канал. Проверьте права и попробуйте ещё раз.',
     settingsNoCommunities:
       'У вас нет подключённых сообществ. Подключите канал командой /addchannel.',
@@ -92,6 +92,8 @@ export const ru = {
       trackOpenButton: 'Открыть трек',
       trackPhotoCaption: (distance: string): string =>
         `Маршрут · ${distance} · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>`,
+      weatherQuotaExceeded:
+        'Общий суточный лимит погоды исчерпан. Добавьте свои ключи в настройках сообщества или попробуйте завтра.',
       descriptionTooLong: (max: number): string =>
         `Описание не должно превышать ${max} символов.`,
       captionTooLong: 'Подпись получилась слишком длинной. Сократите описание.',

@@ -38,12 +38,6 @@ const ACTIVITY_TYPE_ORDER: ActivityType[] = [
   'hiking',
 ];
 
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('ru-RU');
-}
-
 function getTimezoneOptions(current: string): string[] {
   const intl = Intl as unknown as {
     supportedValuesOf?: (key: string) => string[];
@@ -417,12 +411,13 @@ export default function SettingsPage() {
       {selected && (
         <>
           <p className="hint">
-            {selected.fallback.active
-              ? ui.settings.graceActive(
-                  selected.fallback.daysLeft,
-                  formatDate(selected.fallback.expiresAt)
+            {selected.sharedKeysAvailable
+              ? ui.settings.sharedQuotaHint(
+                  selected.sharedLimits.openWeather,
+                  selected.sharedLimits.geocoder,
+                  selected.sharedLimits.maps
                 )
-              : ui.settings.graceExpired}
+              : ui.settings.sharedKeysUnavailable}
           </p>
 
           <section className="settings-section">

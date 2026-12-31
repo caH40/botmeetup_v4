@@ -20,6 +20,7 @@ import { countUserAnnouncementsToday } from '../services/announcementLimits.js';
 import { checkChannelMembership } from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
 import { createTrackFromGpx } from '../services/track.js';
+import { SharedQuotaExceededError } from '../services/sharedQuota.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
 import {
   buildWeatherSnapshot,
@@ -525,12 +526,18 @@ async function tryGetWeather(
   community: CommunityLean,
   place: PlaceLean,
   startAt: Date
-): Promise<WeatherForecastLean | null> {
+): Promise<{ weather: WeatherForecastLean | null; quotaExceeded: boolean }> {
   try {
-    return await getWeatherForDate({ community, place, startAt });
+    return {
+      weather: await getWeatherForDate({ community, place, startAt }),
+      quotaExceeded: false,
+    };
   } catch (error) {
     logError('Не удалось получить погоду для объявления:', error);
-    return null;
+    return {
+      weather: null,
+      quotaExceeded: error instanceof SharedQuotaExceededError,
+    };
   }
 }
 
@@ -1047,7 +1054,8 @@ async function handleSummary(ctx: Context): Promise<string | null> {
     return t.previewError;
   }
 
-  const weather = await tryGetWeather(community, places.weatherPlace, startAt);
+  const weatherResult = await tryGetWeather(community, places.weatherPlace, startAt);
+  const weather = weatherResult.weather;
   const caption = buildDraftCaption({
     draft,
     community,
@@ -1083,6 +1091,10 @@ async function handleSummary(ctx: Context): Promise<string | null> {
   } catch (error) {
     logError('Не удалось отправить предпросмотр /rideon:', error);
     return t.previewError;
+  }
+
+  if (weatherResult.quotaExceeded) {
+    await ctx.reply(t.weatherQuotaExceeded).catch(() => undefined);
   }
 
   return null;
@@ -1166,7 +1178,8 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     return t.publishError;
   }
 
-  const weather = await tryGetWeather(community, places.weatherPlace, startAt);
+  const weatherResult = await tryGetWeather(community, places.weatherPlace, startAt);
+  const weather = weatherResult.weather;
   const caption = buildDraftCaption({
     draft,
     community,
@@ -1247,6 +1260,10 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     .catch((error: unknown) =>
       logError('Не удалось отправить подтверждение публикации:', error)
     );
+
+  if (weatherResult.quotaExceeded) {
+    await ctx.reply(t.weatherQuotaExceeded).catch(() => undefined);
+  }
 
   return null;
 }

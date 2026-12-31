@@ -37,10 +37,11 @@ export type CommunitySettings = {
   keys: CommunityKeys;
   effectiveKeys: CommunityKeys;
   keysUpdatedAt: string | null;
-  fallback: {
-    active: boolean;
-    daysLeft: number;
-    expiresAt: string;
+  sharedKeysAvailable: boolean;
+  sharedLimits: {
+    openWeather: number;
+    geocoder: number;
+    maps: number;
   };
   canCreateAnnouncement: boolean;
   canUseWeather: boolean;
@@ -67,9 +68,6 @@ export type PublicTrack = {
     elevationGainM: number;
     points: [number, number][];
     imageUrl: string;
-  };
-  map: {
-    yandexMapsApiKey: string | null;
   };
   community: {
     title: string;

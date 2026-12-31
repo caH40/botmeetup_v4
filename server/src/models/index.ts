@@ -1,4 +1,5 @@
 export { AnnouncementModel, type Announcement } from './Announcement.js';
+export { ApiUsageModel, type ApiUsage } from './ApiUsage.js';
 export { CommunityModel, type Community } from './Community.js';
 export { CommunityMemberModel, type CommunityMember } from './CommunityMember.js';
 export { DraftModel, type Draft } from './Draft.js';

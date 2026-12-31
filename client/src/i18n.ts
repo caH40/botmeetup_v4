@@ -75,9 +75,14 @@ export const ui = {
     },
     saveKeys: 'Сохранить ключи',
     noKeys: 'Введите хотя бы один ключ.',
-    graceActive: (days: number, date: string): string =>
-      `Общие ключи действуют ещё ${days} дн. (до ${date}).`,
-    graceExpired: 'Общие ключи больше не действуют — нужны собственные ключи.',
+    sharedQuotaHint: (
+      openWeather: number,
+      geocoder: number,
+      maps: number
+    ): string =>
+      `Если своих ключей нет, действуют общие с суточными лимитами: погода — ${openWeather}, геокодер — ${geocoder}, карты — ${maps}.`,
+    sharedKeysUnavailable:
+      'Общие ключи недоступны — добавьте собственные ключи в настройках.',
     cannotCreate:
       'Для создания объявлений нужны город, ключ JavaScript API и ключ API Геокодера.',
     canCreate: 'Создание объявлений доступно.',
@@ -92,10 +97,8 @@ export const ui = {
     title: 'Маршрут',
     loading: 'Загрузка маршрута…',
     notFound: 'Трек не найден.',
-    mapError: 'Не удалось загрузить карту маршрута.',
     distance: 'Дистанция',
     elevation: 'Набор высоты',
     download: 'Скачать GPX',
-    attribution: '© OpenStreetMap contributors',
   },
 } as const;

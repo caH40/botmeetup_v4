@@ -12,7 +12,9 @@ const envSchema = z.object({
   OPENWEATHER_API_KEY: z.string().default(''),
   PROXY: z.string().default(''),
   MAX_ANNOUNCEMENTS_PER_DAY: z.coerce.number().int().positive().default(2),
-  GLOBAL_KEYS_GRACE_DAYS: z.coerce.number().int().positive().default(3),
+  SHARED_OWM_DAILY_LIMIT: z.coerce.number().int().positive().default(300),
+  SHARED_GEOCODER_DAILY_LIMIT: z.coerce.number().int().positive().default(500),
+  SHARED_MAPS_DAILY_LIMIT: z.coerce.number().int().positive().default(50),
   KEYS_ENCRYPTION_SECRET: z
     .string()
     .regex(/^[0-9a-fA-F]{64}$/, 'KEYS_ENCRYPTION_SECRET: нужен 64-символьный hex-ключ'),

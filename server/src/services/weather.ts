@@ -19,6 +19,7 @@ import { WeatherForecastModel } from '../models/WeatherForecast.js';
 import { normalizeProxyUrl } from '../utils/proxy.js';
 import { toLocalDate } from '../utils/time.js';
 import { getCommunityKeys } from './communityKeys.js';
+import { consumeSharedQuota } from './sharedQuota.js';
 import type { WeatherForCaption } from './announcementCaption.js';
 
 const FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
@@ -113,10 +114,16 @@ async function fetchForecast(
   apiKey: string,
   coords: { lat: number; lon: number } | null | undefined,
   targetDate: string,
-  timezone: string
+  timezone: string,
+  useSharedQuota = false,
+  now = new Date()
 ): Promise<OwmForecastResponse | null> {
   if (!coords) {
     return null;
+  }
+
+  if (useSharedQuota) {
+    await consumeSharedQuota('openweather', now);
   }
 
   try {
@@ -212,6 +219,7 @@ async function fetchOneCallForecast(args: {
   targetDate: string;
   timezone: string;
   now: Date;
+  useSharedQuota?: boolean;
 }): Promise<WeatherForecastData | null> {
   const targetStart = DateTime.fromISO(args.targetDate, {
     zone: args.timezone,
@@ -219,6 +227,10 @@ async function fetchOneCallForecast(args: {
 
   if (!targetStart.isValid) {
     return null;
+  }
+
+  if (args.useSharedQuota) {
+    await consumeSharedQuota('openweather', args.now);
   }
 
   let response;
@@ -350,6 +362,7 @@ export async function fetchWeatherData(args: {
   targetDate: string;
   timezone: string;
   now?: Date;
+  useSharedQuota?: boolean;
 }): Promise<WeatherForecastData | null> {
   const now = args.now ?? new Date();
   const oneCall = await fetchOneCallForecast({
@@ -359,6 +372,7 @@ export async function fetchWeatherData(args: {
     targetDate: args.targetDate,
     timezone: args.timezone,
     now,
+    useSharedQuota: args.useSharedQuota,
   });
 
   if (oneCall) {
@@ -369,7 +383,9 @@ export async function fetchWeatherData(args: {
     args.apiKey,
     { lat: args.lat, lon: args.lon },
     args.targetDate,
-    args.timezone
+    args.timezone,
+    args.useSharedQuota,
+    now
   );
 
   if (!raw) {
@@ -398,7 +414,7 @@ export async function getWeatherForDate(args: {
     placeId: args.place._id,
     date: targetDate,
   }).lean<WeatherForecastLean>();
-  const keys = getCommunityKeys(args.community, now);
+  const keys = getCommunityKeys(args.community);
   const apiKey = keys.effective.openWeatherApiKey;
 
   if (!apiKey) {
@@ -427,6 +443,7 @@ export async function getWeatherForDate(args: {
     targetDate,
     timezone,
     now,
+    useSharedQuota: !keys.own.openWeatherApiKey,
   });
 
   if (!normalized) {

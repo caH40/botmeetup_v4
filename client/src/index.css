@@ -106,7 +106,9 @@ button:disabled {
 }
 
 .track-map-wrapper {
-  min-height: 340px;
+  flex: 0 0 auto;
+  min-height: 0;
+  height: 360px;
 }
 
 .track-image {
@@ -133,13 +135,17 @@ button:disabled {
   justify-content: center;
   width: 24px;
   height: 24px;
-  margin-top: -12px;
-  margin-left: -12px;
   border: 2px solid #ffffff;
   border-radius: 50%;
+  box-sizing: border-box;
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
+}
+
+.track-leaflet-marker {
+  border: none;
+  background: transparent;
 }
 
 .track-point-start {

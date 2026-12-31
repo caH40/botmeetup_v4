@@ -1,6 +1,5 @@
 import type { InlineKeyboardMarkup } from 'telegraf/types';
 
-import { env } from '../config/env.js';
 import { getDictionary } from '../i18n/index.js';
 import { CommunityModel } from '../models/Community.js';
 import { CommunityMemberModel } from '../models/CommunityMember.js';
@@ -328,7 +327,7 @@ bot.on('message', async (ctx, next) => {
     });
 
     await ctx.reply(
-      dictionary.bot.addChannelSuccess(title, env.GLOBAL_KEYS_GRACE_DAYS),
+      dictionary.bot.addChannelSuccess(title),
       { reply_markup: settingsKeyboard(url) }
     );
   } catch (error) {

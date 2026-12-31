@@ -2,6 +2,7 @@ import axios from 'axios';
 import tzLookup from 'tz-lookup';
 
 import { env } from '../config/env.js';
+import { consumeSharedQuota } from './sharedQuota.js';
 
 const GEOCODER_URL = 'https://geocode-maps.yandex.ru/1.x/';
 const GEOCODER_TIMEOUT_MS = 15_000;
@@ -81,8 +82,13 @@ function parseGeoObject(geo: GeocoderGeoObject | undefined): GeocodeResult | nul
 async function requestGeocoder(
   apiKey: string,
   geocode: string,
-  results: number
+  results: number,
+  useSharedQuota = false
 ): Promise<GeocodeResult[]> {
+  if (useSharedQuota) {
+    await consumeSharedQuota('geocoder');
+  }
+
   try {
     const response = await axios.get<GeocoderResponse>(GEOCODER_URL, {
       params: {
@@ -126,9 +132,15 @@ async function requestGeocoder(
 export async function reverseGeocode(
   apiKey: string,
   lat: number,
-  lon: number
+  lon: number,
+  useSharedQuota = false
 ): Promise<GeocodeResult | null> {
-  const results = await requestGeocoder(apiKey, `${lon},${lat}`, 1);
+  const results = await requestGeocoder(
+    apiKey,
+    `${lon},${lat}`,
+    1,
+    useSharedQuota
+  );
 
   return results[0] ?? null;
 }
@@ -136,7 +148,8 @@ export async function reverseGeocode(
 export async function forwardGeocode(
   apiKey: string,
   query: string,
-  limit = 5
+  limit = 5,
+  useSharedQuota = false
 ): Promise<GeocodeResult[]> {
-  return requestGeocoder(apiKey, query, limit);
+  return requestGeocoder(apiKey, query, limit, useSharedQuota);
 }

@@ -16,6 +16,11 @@ import { getCommunityKeys } from '../../services/communityKeys.js';
 import { forwardGeocode, reverseGeocode } from '../../services/geocoder.js';
 import { checkOpenWeatherKey } from '../../services/openWeather.js';
 import { upsertPlace } from '../../services/places.js';
+import {
+  consumeSharedQuota,
+  getSharedQuotaLimits,
+  SharedQuotaExceededError,
+} from '../../services/sharedQuota.js';
 import { refreshDraftMenuById } from '../../bot/rideon.js';
 import { getCommunityActivityTypes } from '../../utils/activity.js';
 import { isValidCoords } from '../../utils/coords.js';
@@ -95,11 +100,12 @@ function communitySettingsDto(community: CommunityLean) {
     keysUpdatedAt: community.keysUpdatedAt
       ? community.keysUpdatedAt.toISOString()
       : null,
-    fallback: {
-      active: keys.fallback.active,
-      daysLeft: keys.fallback.daysLeft,
-      expiresAt: keys.fallback.expiresAt.toISOString(),
-    },
+    sharedKeysAvailable: Boolean(
+      env.YANDEX_MAPS_API_KEY ||
+        env.YANDEX_GEOCODER_API_KEY ||
+        env.OPENWEATHER_API_KEY
+    ),
+    sharedLimits: getSharedQuotaLimits(),
     canCreateAnnouncement: keys.canCreateAnnouncement,
     canUseWeather: keys.canUseWeather,
   };
@@ -395,10 +401,15 @@ miniAppRouter.get('/cities', async (req, res) => {
   let results;
 
   try {
-    results = await forwardGeocode(keys.effective.yandexGeocoderApiKey, q, 5);
+    results = await forwardGeocode(
+      keys.effective.yandexGeocoderApiKey,
+      q,
+      5,
+      !keys.own.yandexGeocoderApiKey
+    );
   } catch (error) {
     throw new HttpError(
-      502,
+      error instanceof SharedQuotaExceededError ? 429 : 502,
       error instanceof Error ? error.message : 'Не удалось выполнить поиск города'
     );
   }
@@ -450,6 +461,18 @@ miniAppRouter.get('/map/session', async (req, res) => {
     );
   }
 
+  if (!keys.own.yandexMapsApiKey) {
+    try {
+      await consumeSharedQuota('maps');
+    } catch (error) {
+      if (error instanceof SharedQuotaExceededError) {
+        throw new HttpError(429, error.message);
+      }
+
+      throw error;
+    }
+  }
+
   const placeId = entity === 'start' ? draft.startPlaceId : draft.weatherPlaceId;
   const place = placeId ? await PlaceModel.findById(placeId).lean() : null;
 
@@ -496,10 +519,15 @@ miniAppRouter.post('/geocode/reverse', async (req, res) => {
   let result;
 
   try {
-    result = await reverseGeocode(keys.effective.yandexGeocoderApiKey, lat, lon);
+    result = await reverseGeocode(
+      keys.effective.yandexGeocoderApiKey,
+      lat,
+      lon,
+      !keys.own.yandexGeocoderApiKey
+    );
   } catch (error) {
     throw new HttpError(
-      502,
+      error instanceof SharedQuotaExceededError ? 429 : 502,
       error instanceof Error ? error.message : 'Не удалось определить адрес'
     );
   }
@@ -548,10 +576,15 @@ miniAppRouter.post('/draft/place', async (req, res) => {
   let result;
 
   try {
-    result = await reverseGeocode(keys.effective.yandexGeocoderApiKey, lat, lon);
+    result = await reverseGeocode(
+      keys.effective.yandexGeocoderApiKey,
+      lat,
+      lon,
+      !keys.own.yandexGeocoderApiKey
+    );
   } catch (error) {
     throw new HttpError(
-      502,
+      error instanceof SharedQuotaExceededError ? 429 : 502,
       error instanceof Error ? error.message : 'Не удалось определить адрес'
     );
   }

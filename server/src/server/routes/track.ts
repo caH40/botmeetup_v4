@@ -3,7 +3,6 @@ import { Router } from 'express';
 import { AnnouncementModel } from '../../models/Announcement.js';
 import { CommunityModel } from '../../models/Community.js';
 import { TrackModel } from '../../models/Track.js';
-import { getCommunityKeys } from '../../services/communityKeys.js';
 import { HttpError } from '../../utils/http.js';
 import { toBuffer } from '../../utils/mongoBuffer.js';
 
@@ -40,7 +39,6 @@ async function findPublishedTrack(token: string) {
 
 trackRouter.get('/:token', async (req, res) => {
   const { track, community } = await findPublishedTrack(String(req.params.token ?? ''));
-  const keys = getCommunityKeys(community);
 
   res.json({
     track: {
@@ -50,9 +48,6 @@ trackRouter.get('/:token', async (req, res) => {
       elevationGainM: track.elevationGainM,
       points: track.points,
       imageUrl: `/api/track/${track.token}/image`,
-    },
-    map: {
-      yandexMapsApiKey: keys.effective.yandexMapsApiKey,
     },
     community: {
       title: community.title,

@@ -18,16 +18,6 @@ interface YMaps3ListenerProps {
   onClick?: (object: unknown, event: YMaps3ClickEvent) => void;
 }
 
-interface YMaps3FeatureProps {
-  geometry: {
-    type: 'LineString';
-    coordinates: [number, number][];
-  };
-  style?: {
-    stroke?: { width: number; color: string }[];
-  };
-}
-
 interface YMaps3Api {
   ready: Promise<void>;
   YMap: new (
@@ -41,7 +31,6 @@ interface YMaps3Api {
     element: HTMLElement
   ) => YMaps3Marker;
   YMapListener: new (props: YMaps3ListenerProps) => unknown;
-  YMapFeature: new (props: YMaps3FeatureProps) => unknown;
 }
 
 interface Window {

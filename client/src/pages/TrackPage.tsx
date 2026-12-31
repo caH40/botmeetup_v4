@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
 import { getPublicTrack, type PublicTrack } from '../api/client';
 import { ui } from '../i18n';
 import { getErrorMessage } from '../utils/errors';
-import { loadYandexMaps, withTimeout } from '../utils/yandexMaps';
 
 function getToken(): string | null {
   const match = window.location.pathname.match(/^\/track\/([^/]+)\/?$/);
@@ -17,23 +18,13 @@ function formatDistance(distanceM: number): string {
   return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(km)} км`;
 }
 
-function getMapView(points: [number, number][]): {
-  center: [number, number];
-  zoom: number;
-} {
-  const lons = points.map(([lon]) => lon);
-  const lats = points.map(([, lat]) => lat);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const span = Math.max(maxLon - minLon, maxLat - minLat, 0.002);
-  const zoom = Math.min(16, Math.max(4, Math.floor(Math.log2(360 / span / 2.5))));
-
-  return {
-    center: [(minLon + maxLon) / 2, (minLat + maxLat) / 2],
-    zoom,
-  };
+function createPointMarker(start: boolean): L.DivIcon {
+  return L.divIcon({
+    className: 'track-leaflet-marker',
+    html: `<span class="track-point ${start ? 'track-point-start' : 'track-point-finish'}">${start ? 'С' : 'Ф'}</span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
 }
 
 export default function TrackPage() {
@@ -41,9 +32,6 @@ export default function TrackPage() {
   const [data, setData] = useState<PublicTrack | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [mapStatus, setMapStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
-    'idle'
-  );
   const mapContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,85 +66,45 @@ export default function TrackPage() {
   }, [token]);
 
   useEffect(() => {
-    if (!data || !data.map.yandexMapsApiKey || !mapContainerRef.current) {
+    const container = mapContainerRef.current;
+
+    if (!data || !container) {
       return;
     }
 
-    let cancelled = false;
-    let map: YMaps3Map | null = null;
-    setMapStatus('loading');
+    const map = L.map(container, {
+      zoomControl: true,
+      attributionControl: true,
+    });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
 
-    (async () => {
-      try {
-        const apiKey = data.map.yandexMapsApiKey;
+    const latLngs = data.track.points.map(
+      ([lon, lat]) => [lat, lon] as [number, number]
+    );
 
-        if (!apiKey) {
-          return;
-        }
+    if (latLngs.length) {
+      const route = L.polyline(latLngs, {
+        color: '#e53935',
+        weight: 5,
+      }).addTo(map);
 
-        await loadYandexMaps(apiKey);
+      map.fitBounds(route.getBounds(), { padding: [24, 24] });
 
-        if (cancelled) {
-          return;
-        }
+      if (latLngs.length >= 2) {
+        const start = latLngs[0];
+        const finish = latLngs[latLngs.length - 1];
 
-        const ymaps3 = window.ymaps3;
-        const container = mapContainerRef.current;
-
-        if (!ymaps3 || !container) {
-          throw new Error(ui.track.mapError);
-        }
-
-        await withTimeout(ymaps3.ready, 20_000, ui.track.mapError);
-
-        if (cancelled) {
-          return;
-        }
-
-        const view = getMapView(data.track.points);
-        map = new ymaps3.YMap(container, {
-          location: { center: view.center, zoom: view.zoom },
-        });
-        map.addChild(new ymaps3.YMapDefaultSchemeLayer());
-        map.addChild(new ymaps3.YMapDefaultFeaturesLayer());
-        map.addChild(
-          new ymaps3.YMapFeature({
-            geometry: { type: 'LineString', coordinates: data.track.points },
-            style: { stroke: [{ width: 5, color: '#e53935' }] },
-          })
-        );
-
-        const points = data.track.points;
-        const edgePoints = [points[0], points[points.length - 1]];
-
-        if (points.length >= 2) {
-          edgePoints.forEach((point, index) => {
-            const markerElement = document.createElement('div');
-            markerElement.className = `track-point ${index === 0 ? 'track-point-start' : 'track-point-finish'}`;
-            markerElement.textContent = index === 0 ? 'С' : 'Ф';
-            map?.addChild(
-              new ymaps3.YMapMarker(
-                { coordinates: point as [number, number] },
-                markerElement
-              )
-            );
-          });
-        }
-
-        if (!cancelled) {
-          setMapStatus('ready');
-        }
-      } catch {
-        if (!cancelled) {
-          setMapStatus('error');
-        }
+        L.marker(start, { icon: createPointMarker(true) }).addTo(map);
+        L.marker(finish, { icon: createPointMarker(false) }).addTo(map);
       }
-    })();
+    }
 
     return () => {
-      cancelled = true;
-      map?.destroy();
-      map = null;
+      map.remove();
     };
   }, [data]);
 
@@ -176,7 +124,6 @@ export default function TrackPage() {
     );
   }
 
-  const canShowMap = Boolean(data.map.yandexMapsApiKey) && mapStatus !== 'error';
   const downloadUrl = `/api/track/${encodeURIComponent(token)}/gpx`;
 
   return (
@@ -186,20 +133,9 @@ export default function TrackPage() {
         <p className="page-subtitle">{data.community.title}</p>
       </header>
 
-      {canShowMap ? (
-        <div className="map-wrapper track-map-wrapper">
-          <div ref={mapContainerRef} className="map-container" />
-          {mapStatus === 'loading' && (
-            <div className="map-overlay">{ui.track.loading}</div>
-          )}
-        </div>
-      ) : (
-        <img
-          className="track-image"
-          src={data.track.imageUrl}
-          alt={ui.track.title}
-        />
-      )}
+      <div className="map-wrapper track-map-wrapper">
+        <div ref={mapContainerRef} className="map-container" />
+      </div>
 
       <section className="settings-section">
         <div className="track-stats">
@@ -218,18 +154,6 @@ export default function TrackPage() {
         <a className="primary-button track-download" href={downloadUrl} download>
           {ui.track.download}
         </a>
-
-        {!canShowMap && (
-          <p className="hint">
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {ui.track.attribution}
-            </a>
-          </p>
-        )}
       </section>
     </div>
   );
