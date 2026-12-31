@@ -9,6 +9,10 @@ const trackSchema = new Schema(
     points: { type: [[Number]], default: [] },
     distanceM: { type: Number, default: 0 },
     elevationGainM: { type: Number, default: 0 },
+    avgGrade: { type: Number, default: null },
+    maxGrade: { type: Number, default: null },
+    lowestElevM: { type: Number, default: null },
+    highestElevM: { type: Number, default: null },
   },
   { timestamps: true }
 );

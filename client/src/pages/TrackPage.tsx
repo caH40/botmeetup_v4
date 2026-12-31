@@ -21,6 +21,16 @@ function formatDistance(distanceM: number): string {
   return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(km)} км`;
 }
 
+function formatNumber(value: number, maximumFractionDigits: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits }).format(value);
+}
+
+function formatElevationGain(value: number): string {
+  const rounded = Math.round(value);
+
+  return `${rounded > 0 ? '+' : ''}${formatNumber(rounded, 0)} м`;
+}
+
 function createPointMarker(start: boolean): L.DivIcon {
   return L.divIcon({
     className: 'track-leaflet-marker',
@@ -129,6 +139,54 @@ export default function TrackPage() {
   }
 
   const downloadUrl = `/api/track/${encodeURIComponent(token)}/gpx`;
+  const track = data.track;
+  const hasElevationGain =
+    track.elevationGainM > 0 ||
+    track.lowestElevM != null ||
+    track.highestElevM != null;
+  const stats: { label: string; value: string }[] = [
+    { label: ui.track.distance, value: formatDistance(track.distanceM) },
+    ...(hasElevationGain
+      ? [
+          {
+            label: ui.track.elevation,
+            value: formatElevationGain(track.elevationGainM),
+          },
+        ]
+      : []),
+    ...(track.avgGrade != null
+      ? [
+          {
+            label: ui.track.avgGrade,
+            value: `${formatNumber(track.avgGrade, 2)} %`,
+          },
+        ]
+      : []),
+    ...(track.maxGrade != null
+      ? [
+          {
+            label: ui.track.maxGrade,
+            value: `${formatNumber(track.maxGrade, 1)} %`,
+          },
+        ]
+      : []),
+    ...(track.lowestElevM != null
+      ? [
+          {
+            label: ui.track.lowestElevation,
+            value: `${formatNumber(track.lowestElevM, 0)} м`,
+          },
+        ]
+      : []),
+    ...(track.highestElevM != null
+      ? [
+          {
+            label: ui.track.highestElevation,
+            value: `${formatNumber(track.highestElevM, 0)} м`,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="page track-page app-page">
@@ -143,16 +201,12 @@ export default function TrackPage() {
 
       <section className="settings-section">
         <div className="track-stats">
-          <div>
-            <div className="field-label">{ui.track.distance}</div>
-            <strong>{formatDistance(data.track.distanceM)}</strong>
-          </div>
-          {data.track.elevationGainM > 0 && (
-            <div>
-              <div className="field-label">{ui.track.elevation}</div>
-              <strong>+{Math.round(data.track.elevationGainM)} м</strong>
+          {stats.map((stat) => (
+            <div key={stat.label}>
+              <div className="field-label">{stat.label}</div>
+              <strong>{stat.value}</strong>
             </div>
-          )}
+          ))}
         </div>
 
         <a className="primary-button track-download" href={downloadUrl} download>

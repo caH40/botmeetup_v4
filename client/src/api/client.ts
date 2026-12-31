@@ -66,6 +66,10 @@ export type PublicTrack = {
     fileName: string;
     distanceM: number;
     elevationGainM: number;
+    avgGrade: number | null;
+    maxGrade: number | null;
+    lowestElevM: number | null;
+    highestElevM: number | null;
     points: [number, number][];
     imageUrl: string;
   };

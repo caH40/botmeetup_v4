@@ -2,6 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 
 import { MAX_TRACK_FILE_BYTES, MAX_TRACK_POINTS } from '../config/constants.js';
 import { isValidCoords } from './coords.js';
+import { getTrackStats, type TrackStats } from './trackStats.js';
 
 export type TrackPoint = {
   lat: number;
@@ -9,11 +10,9 @@ export type TrackPoint = {
   ele: number | null;
 };
 
-export type ParsedTrack = {
+export type ParsedTrack = TrackStats & {
   points: TrackPoint[];
   mapPoints: [number, number][];
-  distanceM: number;
-  elevationGainM: number;
 };
 
 export class GpxParseError extends Error {
@@ -91,19 +90,6 @@ function extractPoints(gpx: Record<string, unknown>): GpxPoint[] {
   return result;
 }
 
-function haversineM(a: TrackPoint, b: TrackPoint): number {
-  const earthRadiusM = 6_371_008.8;
-  const lat1 = (a.lat * Math.PI) / 180;
-  const lat2 = (b.lat * Math.PI) / 180;
-  const deltaLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const deltaLon = ((b.lon - a.lon) * Math.PI) / 180;
-  const h =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLon / 2) ** 2;
-
-  return 2 * earthRadiusM * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
-
 function simplifyPoints(points: TrackPoint[]): TrackPoint[] {
   if (points.length <= MAX_TRACK_POINTS) {
     return points;
@@ -174,28 +160,11 @@ export function parseGpx(buffer: Buffer): ParsedTrack {
     throw new GpxParseError('В GPX недостаточно точек для маршрута');
   }
 
-  let distanceM = 0;
-  let elevationGainM = 0;
-
-  for (let index = 1; index < points.length; index += 1) {
-    const previous = points[index - 1];
-    const current = points[index];
-
-    distanceM += haversineM(previous, current);
-
-    if (
-      previous?.ele !== null &&
-      current?.ele !== null &&
-      previous?.ele !== undefined &&
-      current?.ele !== undefined
-    ) {
-      elevationGainM += Math.max(0, current.ele - previous.ele);
-    }
-  }
+  const stats = getTrackStats(points);
 
   const mapPoints = simplifyPoints(points).map(
     (point): [number, number] => [point.lon, point.lat]
   );
 
-  return { points, mapPoints, distanceM, elevationGainM };
+  return { points, mapPoints, ...stats };
 }

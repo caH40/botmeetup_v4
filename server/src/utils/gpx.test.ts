@@ -22,6 +22,10 @@ describe('parseGpx', () => {
     expect(result.mapPoints[0]).toEqual([43.061, 44.039]);
     expect(result.distanceM).toBeGreaterThan(200);
     expect(result.elevationGainM).toBe(10);
+    expect(result.avgGrade).toBeGreaterThan(0);
+    expect(result.maxGrade).toBeGreaterThan(0);
+    expect(result.lowestElevM).toBe(500);
+    expect(result.highestElevM).toBe(510);
   });
 
   it('отбрасывает файлы без маршрута', () => {

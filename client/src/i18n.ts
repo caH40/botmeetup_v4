@@ -99,6 +99,10 @@ export const ui = {
     notFound: 'Трек не найден.',
     distance: 'Дистанция',
     elevation: 'Набор высоты',
+    avgGrade: 'Средний градиент',
+    maxGrade: 'Максимальный градиент',
+    lowestElevation: 'Минимальная высота',
+    highestElevation: 'Максимальная высота',
     download: 'Скачать GPX',
   },
 } as const;

@@ -13,6 +13,7 @@ import { updateAnnouncementChannelCaption } from '../services/announcementUpdate
 import { getCommunityKeys } from '../services/communityKeys.js';
 import type { WeatherForCaption } from '../services/announcementCaption.js';
 import { buildWeatherMessageText } from '../services/weatherMessage.js';
+import { buildTrackPhotoCaption } from '../services/trackCaption.js';
 import {
   pollVoterDisplayName,
   resolvePollVoter,
@@ -40,14 +41,6 @@ type ChannelForwardMessage = {
 
 function logError(prefix: string, error: unknown): void {
   console.error(prefix, describeTelegramError(error));
-}
-
-function formatTrackDistance(distanceM: number): string {
-  const distanceKm = Number((distanceM / 1000).toFixed(1));
-
-  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(
-    distanceKm
-  )} км`;
 }
 
 function getAutomaticChannelForward(
@@ -185,7 +178,7 @@ async function createTrackMessage(args: {
         chatId: args.discussionChatId,
         photo: image,
         filename: 'track.png',
-        caption: t.trackPhotoCaption(formatTrackDistance(track.distanceM)),
+        caption: buildTrackPhotoCaption(track),
         parseMode: 'HTML',
         replyToMessageId: args.discussionMessageId,
         replyMarkup: {

@@ -106,8 +106,17 @@ export const ru = {
         'Не удалось разобрать GPX. Проверьте, что в файле есть несколько точек маршрута.',
       trackUploadError: 'Не удалось сохранить трек. Попробуйте ещё раз.',
       trackOpenButton: 'Открыть трек',
-      trackPhotoCaption: (distance: string): string =>
-        `Маршрут · ${distance} · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>`,
+      trackCaption: {
+        title: 'Маршрут',
+        distance: 'Дистанция',
+        elevationGain: 'Набор высоты',
+        avgGrade: 'Средний градиент',
+        maxGrade: 'Максимальный градиент',
+        lowestElevation: 'Минимальная высота',
+        highestElevation: 'Максимальная высота',
+        attribution:
+          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      },
       weatherQuotaExceeded:
         'Общий суточный лимит погоды исчерпан. Добавьте свои ключи в настройках сообщества или попробуйте завтра.',
       descriptionTooLong: (max: number): string =>

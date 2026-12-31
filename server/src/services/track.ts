@@ -50,6 +50,10 @@ export async function createTrackFromGpx(args: {
       points: parsed.mapPoints,
       distanceM: parsed.distanceM,
       elevationGainM: parsed.elevationGainM,
+      avgGrade: parsed.avgGrade,
+      maxGrade: parsed.maxGrade,
+      lowestElevM: parsed.lowestElevM,
+      highestElevM: parsed.highestElevM,
     });
 
     return { _id: track._id };

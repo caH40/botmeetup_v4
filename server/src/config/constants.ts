@@ -11,6 +11,10 @@ export const MAX_PHOTO_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_TRACK_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_TRACK_POINTS = 600;
 
+/** Окно расчёта максимального градиента по треку. */
+export const TRACK_MAX_GRADE_WINDOW_METERS = 100;
+export const TRACK_MIN_GRADE_WINDOW_METERS = 50;
+
 /** Через сколько часов от старта обновлять прогноз (по возрастанию). */
 export const WEATHER_FAST_REFRESH_HOURS = 48;
 export const WEATHER_MEDIUM_REFRESH_HOURS = 120;
