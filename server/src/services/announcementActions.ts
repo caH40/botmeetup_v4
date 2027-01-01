@@ -16,6 +16,7 @@ import {
   putStorageObject,
   PUBLIC_CACHE_CONTROL,
 } from './storage.js';
+import { enqueueVkSyncForAnnouncement } from './vkSync.js';
 
 function logError(prefix: string, error: unknown): void {
   console.error(prefix, describeTelegramError(error));
@@ -125,6 +126,8 @@ export async function cancelAnnouncementRecord(
     );
   }
 
+  await enqueueVkSyncForAnnouncement(updated._id, 'upsert');
+
   return updated;
 }
 
@@ -227,6 +230,8 @@ export async function deleteAnnouncementRecord(
       logError('Не удалось удалить трек объявления:', error);
     }
   }
+
+  await enqueueVkSyncForAnnouncement(updated._id, 'delete');
 
   return { announcement: updated, failures };
 }

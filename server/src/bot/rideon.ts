@@ -48,6 +48,7 @@ import {
   putStorageObject,
 } from '../services/storage.js';
 import { setPendingAction, upsertTelegramUser } from '../services/users.js';
+import { enqueueVkSyncForAnnouncement } from '../services/vkSync.js';
 import {
   buildWeatherSnapshot,
   getWeatherForDate,
@@ -1685,6 +1686,8 @@ async function saveEditedAnnouncement(args: {
     await ctx.reply(t.weatherQuotaExceeded).catch(() => undefined);
   }
 
+  await enqueueVkSyncForAnnouncement(existing._id, 'upsert');
+
   return null;
 }
 
@@ -1797,6 +1800,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
   const chatId = chatIdOf(ctx);
   let channelMessageId: number | null = null;
   let publicPhotoKey: string | null = null;
+  let publishedAnnouncementId: Types.ObjectId | null;
 
   try {
     const photo = await getStorageObject(photoKey);
@@ -1827,7 +1831,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
 
     channelMessageId = message.message_id;
 
-    await AnnouncementModel.create({
+    const created = await AnnouncementModel.create({
       communityId: community._id,
       authorTelegramId: from.id,
       authorUsername: from.username,
@@ -1844,6 +1848,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
       weather: buildWeatherSnapshot(weather),
       channelMessageId,
     });
+    publishedAnnouncementId = created._id;
   } catch (error) {
     logError('Не удалось опубликовать объявление:', error);
 
@@ -1858,6 +1863,10 @@ async function handlePublish(ctx: Context): Promise<string | null> {
     }
 
     return t.publishError;
+  }
+
+  if (publishedAnnouncementId) {
+    await enqueueVkSyncForAnnouncement(publishedAnnouncementId, 'upsert');
   }
 
   await deleteStorageObject(photoKey).catch((error: unknown) =>

@@ -27,6 +27,18 @@ export type CommunityKeys = {
   openWeatherApiKey: boolean;
 };
 
+export type VkIntegration = {
+  configured: boolean;
+  connected: boolean;
+  enabled: boolean;
+  needsReconnect: boolean;
+  group: {
+    id: number;
+    name: string | null;
+  } | null;
+  lastError: string | null;
+};
+
 export type CommunitySettings = {
   id: string;
   title: string;
@@ -45,6 +57,7 @@ export type CommunitySettings = {
   };
   canCreateAnnouncement: boolean;
   canUseWeather: boolean;
+  vk: VkIntegration;
 };
 
 export type MapSession = {
@@ -209,6 +222,36 @@ export async function updateCommunityKeys(
     {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }
+  );
+
+  return data.community;
+}
+
+export async function getVkConnectUrl(
+  communityId: string,
+  group: string
+): Promise<string> {
+  const data = await request<{ authUrl: string }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/connect`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ group }),
+    }
+  );
+
+  return data.authUrl;
+}
+
+export async function setVkSyncEnabled(
+  communityId: string,
+  enabled: boolean
+): Promise<CommunitySettings> {
+  const data = await request<{ community: CommunitySettings }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
     }
   );
 

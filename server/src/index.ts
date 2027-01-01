@@ -4,6 +4,7 @@ import { bot } from './bot/index.js';
 import { env } from './config/env.js';
 import { connectMongo } from './database/mongo.js';
 import { startAnnouncementScheduler } from './services/announcementScheduler.js';
+import { startVkSyncWorker } from './services/vkSync.js';
 import { createApp } from './server/app.js';
 
 async function main(): Promise<void> {
@@ -20,9 +21,11 @@ async function main(): Promise<void> {
 
   const launchPromise = bot.launch();
   const stopScheduler = startAnnouncementScheduler();
+  const stopVkSync = startVkSyncWorker();
 
   const shutdown = async (signal: string): Promise<void> => {
     stopScheduler();
+    stopVkSync();
     bot.stop(signal);
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await mongoose.disconnect();

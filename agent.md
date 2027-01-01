@@ -71,6 +71,9 @@ Telegram-бот и Telegram Mini App для анонсов велосипедн�
   регистрирует `/rideon`, `/edit` и `/moderate`.
 - `server/src/bot/edit.ts` — свои объявления автора; `server/src/bot/moderate.ts` — модерация
   владельцем; общие отмена/удаление — `server/src/services/announcementActions.ts`.
+- `server/src/services/vk*.ts` и модели `Vk*` — привязка VK ID, VK API, событийная очередь
+  `wall.post`/`wall.edit`/`wall.delete`; OAuth-callback — `server/src/server/routes/vkOAuth.ts`.
+  Таймеры подписи и погоды задания VK не создают.
 - `server/src/bot/rideon.ts` — самый крупный файл (~1600 строк): мастер создания объявления,
   callback-кнопки, ввод фото/описания/трека, предпросмотр и публикация.
 - `server/src/bot/rideonDiscussion.ts` — обработка автопересылки в группе, опрос, сообщения о

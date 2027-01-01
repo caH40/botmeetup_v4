@@ -11,6 +11,7 @@ import {
 import { CommunityModel, type Community } from '../../models/Community.js';
 import { DraftModel } from '../../models/Draft.js';
 import { PlaceModel } from '../../models/Place.js';
+import { VkTargetModel, type VkTarget } from '../../models/VkTarget.js';
 import { checkCommunityChannelOwner } from '../../services/communityAccess.js';
 import { getCommunityKeys } from '../../services/communityKeys.js';
 import { forwardGeocode, reverseGeocode } from '../../services/geocoder.js';
@@ -22,6 +23,11 @@ import {
   SharedQuotaExceededError,
 } from '../../services/sharedQuota.js';
 import { refreshDraftMenuById } from '../../bot/rideon.js';
+import {
+  createVkAuthorizationUrl,
+  isVkOAuthConfigured,
+} from '../../services/vkOAuth.js';
+import { setVkSyncEnabled } from '../../services/vkTargets.js';
 import { getCommunityActivityTypes } from '../../utils/activity.js';
 import { isValidCoords } from '../../utils/coords.js';
 import { shouldMirrorWeatherPlace } from '../../utils/draftPlaces.js';
@@ -32,6 +38,7 @@ import {
   isValidTimezone,
 } from '../../utils/time.js';
 import type { TelegramWebAppUser } from '../../utils/telegram-init-data.js';
+import { parseVkCommunityReference } from '../../utils/vkReference.js';
 import { telegramAuth } from '../middleware/telegramAuth.js';
 
 export const miniAppRouter = Router();
@@ -47,6 +54,7 @@ type PlaceLike = {
 };
 
 type CommunityLean = Community & { _id: Types.ObjectId };
+type VkTargetLean = VkTarget & { _id: Types.ObjectId };
 
 function requireTelegramUser(req: Request): TelegramWebAppUser {
   if (!req.telegramUser) {
@@ -71,8 +79,27 @@ function placeDto(place: PlaceLike) {
   };
 }
 
-function communitySettingsDto(community: CommunityLean) {
+function vkSettingsDto(target: VkTargetLean | null) {
+  return {
+    configured: isVkOAuthConfigured(),
+    connected: Boolean(target),
+    enabled: target?.enabled ?? false,
+    needsReconnect: target?.needsReconnect ?? false,
+    group: target
+      ? {
+          id: target.vkGroupId,
+          name: target.vkGroupName ?? null,
+        }
+      : null,
+    lastError: target?.lastError ?? null,
+  };
+}
+
+async function communitySettingsDto(community: CommunityLean) {
   const keys = getCommunityKeys(community);
+  const vkTarget = await VkTargetModel.findOne({
+    communityId: community._id,
+  }).lean<VkTargetLean>();
 
   return {
     id: String(community._id),
@@ -108,6 +135,7 @@ function communitySettingsDto(community: CommunityLean) {
     sharedLimits: getSharedQuotaLimits(),
     canCreateAnnouncement: keys.canCreateAnnouncement,
     canUseWeather: keys.canUseWeather,
+    vk: vkSettingsDto(vkTarget),
   };
 }
 
@@ -186,14 +214,18 @@ miniAppRouter.get('/settings/communities', async (req, res) => {
     .sort({ createdAt: 1 })
     .lean();
 
-  res.json({ communities: communities.map(communitySettingsDto) });
+  res.json({
+    communities: await Promise.all(
+      communities.map((community) => communitySettingsDto(community))
+    ),
+  });
 });
 
 miniAppRouter.get('/settings/community/:id', async (req, res) => {
   const user = requireTelegramUser(req);
   const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
 
-  res.json({ community: communitySettingsDto(community) });
+  res.json({ community: await communitySettingsDto(community) });
 });
 
 const updateCommunitySchema = z
@@ -277,7 +309,7 @@ miniAppRouter.patch('/settings/community/:id', async (req, res) => {
     throw new HttpError(404, 'Сообщество не найдено');
   }
 
-  res.json({ community: communitySettingsDto(updated) });
+  res.json({ community: await communitySettingsDto(updated) });
 });
 
 const updateKeysSchema = z
@@ -371,7 +403,72 @@ miniAppRouter.put('/settings/community/:id/keys', async (req, res) => {
     throw new HttpError(404, 'Сообщество не найдено');
   }
 
-  res.json({ community: communitySettingsDto(updated) });
+  res.json({ community: await communitySettingsDto(updated) });
+});
+
+const vkConnectSchema = z.object({
+  group: z.string().trim().min(1).max(300),
+});
+
+miniAppRouter.post('/settings/community/:id/vk/connect', async (req, res) => {
+  const user = requireTelegramUser(req);
+  const parsedBody = vkConnectSchema.safeParse(req.body);
+
+  if (!parsedBody.success) {
+    throw new HttpError(400, 'Укажите ссылку или ID VK-сообщества');
+  }
+
+  const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
+
+  if (!isVkOAuthConfigured()) {
+    throw new HttpError(
+      503,
+      'VK-интеграция не настроена. Добавьте параметры приложения VK ID на сервере.'
+    );
+  }
+
+  const vkCommunityRef = parseVkCommunityReference(parsedBody.data.group);
+
+  if (!vkCommunityRef) {
+    throw new HttpError(400, 'Не удалось распознать ссылку или ID сообщества VK');
+  }
+
+  const authUrl = await createVkAuthorizationUrl({
+    communityId: community._id,
+    telegramUserId: user.id,
+    vkCommunityRef,
+  });
+
+  res.json({ authUrl });
+});
+
+const updateVkSchema = z.object({
+  enabled: z.boolean(),
+});
+
+miniAppRouter.patch('/settings/community/:id/vk', async (req, res) => {
+  const user = requireTelegramUser(req);
+  const parsedBody = updateVkSchema.safeParse(req.body);
+
+  if (!parsedBody.success) {
+    throw new HttpError(400, 'Некорректные данные запроса');
+  }
+
+  const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
+  const target = await VkTargetModel.findOne({
+    communityId: community._id,
+  }).lean<VkTargetLean>();
+
+  if (!target) {
+    throw new HttpError(409, 'VK ещё не подключён');
+  }
+
+  if (parsedBody.data.enabled && target.needsReconnect) {
+    throw new HttpError(409, 'Требуется переподключить VK');
+  }
+
+  await setVkSyncEnabled(community._id, parsedBody.data.enabled);
+  res.json({ community: await communitySettingsDto(community) });
 });
 
 const citiesQuerySchema = z.object({

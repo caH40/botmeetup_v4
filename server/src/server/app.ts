@@ -7,6 +7,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { HttpError } from '../utils/http.js';
 import { miniAppRouter } from './routes/miniApp.js';
 import { trackRouter } from './routes/track.js';
+import { vkOAuthRouter } from './routes/vkOAuth.js';
 
 export function createApp(): express.Express {
   const app = express();
@@ -20,6 +21,7 @@ export function createApp(): express.Express {
 
   app.use('/api/mini-app', miniAppRouter);
   app.use('/api/track', trackRouter);
+  app.use('/api/vk', vkOAuthRouter);
 
   const clientDist = fileURLToPath(new URL('../../../client/dist', import.meta.url));
 
