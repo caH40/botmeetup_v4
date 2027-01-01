@@ -8,6 +8,7 @@ const vkTargetSchema = new Schema(
       required: true,
       index: true,
     },
+    provider: { type: String, enum: ['vk'], required: true, default: 'vk' },
     vkGroupId: { type: Number, required: true },
     vkGroupName: { type: String, default: null },
     vkUserId: { type: Number, required: true },

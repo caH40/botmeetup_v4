@@ -27,20 +27,24 @@ export type CommunityKeys = {
   openWeatherApiKey: boolean;
 };
 
-export type VkTarget = {
+export type RepostDestination = {
   id: string;
+  provider: 'vk';
+  name: string;
+  externalId: number;
   enabled: boolean;
   needsReconnect: boolean;
-  group: {
-    id: number;
-    name: string | null;
-  };
   lastError: string | null;
 };
 
-export type VkIntegration = {
-  configured: boolean;
-  targets: VkTarget[];
+export type RepostCommunity = {
+  id: string;
+  title: string;
+  channelUsername: string | null;
+  destinations: RepostDestination[];
+  providers: {
+    vk: { configured: boolean };
+  };
 };
 
 export type CommunitySettings = {
@@ -61,7 +65,6 @@ export type CommunitySettings = {
   };
   canCreateAnnouncement: boolean;
   canUseWeather: boolean;
-  vk: VkIntegration;
 };
 
 export type MapSession = {
@@ -237,7 +240,7 @@ export async function getVkConnectUrl(
   group: string
 ): Promise<string> {
   const data = await request<{ authUrl: string }>(
-    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/connect`,
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}/vk/connect`,
     {
       method: 'POST',
       body: JSON.stringify({ group }),
@@ -247,13 +250,31 @@ export async function getVkConnectUrl(
   return data.authUrl;
 }
 
-export async function setVkSyncEnabled(
+export async function getRepostCommunities(): Promise<RepostCommunity[]> {
+  const data = await request<{ communities: RepostCommunity[] }>(
+    '/api/mini-app/reposts/communities'
+  );
+
+  return data.communities;
+}
+
+export async function getRepostCommunity(
+  communityId: string
+): Promise<RepostCommunity> {
+  const data = await request<{ community: RepostCommunity }>(
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}`
+  );
+
+  return data.community;
+}
+
+export async function setRepostDestinationEnabled(
   communityId: string,
   targetId: string,
   enabled: boolean
-): Promise<CommunitySettings> {
-  const data = await request<{ community: CommunitySettings }>(
-    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/${encodeURIComponent(targetId)}`,
+): Promise<RepostCommunity> {
+  const data = await request<{ community: RepostCommunity }>(
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}/destinations/${encodeURIComponent(targetId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify({ enabled }),
@@ -263,12 +284,12 @@ export async function setVkSyncEnabled(
   return data.community;
 }
 
-export async function disconnectVkTarget(
+export async function disconnectRepostDestination(
   communityId: string,
   targetId: string
-): Promise<CommunitySettings> {
-  const data = await request<{ community: CommunitySettings }>(
-    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/${encodeURIComponent(targetId)}`,
+): Promise<RepostCommunity> {
+  const data = await request<{ community: RepostCommunity }>(
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}/destinations/${encodeURIComponent(targetId)}`,
     {
       method: 'DELETE',
     }

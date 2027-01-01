@@ -6,6 +6,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 
 import { HttpError } from '../utils/http.js';
 import { miniAppRouter } from './routes/miniApp.js';
+import { repostsRouter } from './routes/reposts.js';
 import { trackRouter } from './routes/track.js';
 import { vkOAuthRouter } from './routes/vkOAuth.js';
 
@@ -19,6 +20,7 @@ export function createApp(): express.Express {
     res.json({ status: 'ok' });
   });
 
+  app.use('/api/mini-app/reposts', repostsRouter);
   app.use('/api/mini-app', miniAppRouter);
   app.use('/api/track', trackRouter);
   app.use('/api/vk', vkOAuthRouter);

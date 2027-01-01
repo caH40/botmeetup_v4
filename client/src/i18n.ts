@@ -116,6 +116,14 @@ export const ui = {
       'Погода недоступна: не задан ключ OpenWeatherMap с подпиской One Call API.',
     weatherAvailable: 'Погода доступна (12 дней с One Call, иначе 5 дней).',
   },
+  reposts: {
+    title: 'Репосты в соцсети',
+    intro:
+      'Здесь настраивается автоматическая публикация объявлений выбранного Telegram-канала в другие площадки. Основные настройки сообщества остались в /settings.',
+    noDestinations: 'Направления репостов ещё не подключены.',
+    destinationsCount: (count: number): string =>
+      `Подключено направлений: ${count}`,
+  },
   auth: {
     noInitData: 'Откройте это приложение из Telegram-бота.',
   },

@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import {
-  disconnectVkTarget,
   getCommunitySettings,
   getOwnedCommunities,
-  getVkConnectUrl,
   searchCities,
-  setVkSyncEnabled,
   updateCommunityBasic,
   updateCommunityKeys,
   type City,
@@ -113,8 +110,6 @@ export default function SettingsPage() {
   const [savingKeys, setSavingKeys] = useState(false);
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
   const [savingActivityTypes, setSavingActivityTypes] = useState(false);
-  const [vkGroupInput, setVkGroupInput] = useState('');
-  const [vkBusy, setVkBusy] = useState<string | null>(null);
 
   const timezoneOptions = useMemo(() => getTimezoneOptions(timezone), [timezone]);
 
@@ -130,7 +125,6 @@ export default function SettingsPage() {
     setCityResults([]);
     setKeyInputs({ ...EMPTY_KEY_INPUTS });
     setActivityTypes(community.activityTypes ?? []);
-    setVkGroupInput('');
   };
 
   const applyUpdated = (community: CommunitySettings): void => {
@@ -212,7 +206,6 @@ export default function SettingsPage() {
     setTimezone('');
     setKeyInputs({ ...EMPTY_KEY_INPUTS });
     setActivityTypes([]);
-    setVkGroupInput('');
   };
 
   const handleCitySearch = async (): Promise<void> => {
@@ -357,119 +350,6 @@ export default function SettingsPage() {
       setError(getErrorMessage(requestError));
     } finally {
       setSavingActivityTypes(false);
-    }
-  };
-
-  const startVkConnect = async (): Promise<void> => {
-    if (!selected || vkBusy) {
-      return;
-    }
-
-    const group = vkGroupInput.trim();
-
-    if (!group) {
-      setError(ui.settings.vkGroupRequired);
-      return;
-    }
-
-    setVkBusy('connect');
-    setError(null);
-    setNotice(null);
-
-    try {
-      const url = await getVkConnectUrl(selected.id, group);
-      const webApp = getWebApp();
-
-      if (webApp) {
-        webApp.openLink(url);
-      } else {
-        window.location.assign(url);
-      }
-
-      setNotice(ui.settings.vkOpenHint);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError));
-    } finally {
-      setVkBusy(null);
-    }
-  };
-
-  const toggleVk = async (
-    targetId: string,
-    currentlyEnabled: boolean
-  ): Promise<void> => {
-    if (!selected || vkBusy) {
-      return;
-    }
-
-    setVkBusy(`toggle:${targetId}`);
-    setError(null);
-    setNotice(null);
-
-    try {
-      const updated = await setVkSyncEnabled(
-        selected.id,
-        targetId,
-        !currentlyEnabled
-      );
-      applyUpdated(updated);
-      setNotice(ui.settings.saved);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError));
-    } finally {
-      setVkBusy(null);
-    }
-  };
-
-  const disconnectVk = async (
-    targetId: string,
-    groupName: string
-  ): Promise<void> => {
-    if (!selected || vkBusy) {
-      return;
-    }
-
-    if (!window.confirm(ui.settings.vkDisconnectConfirm(groupName))) {
-      return;
-    }
-
-    setVkBusy(`disconnect:${targetId}`);
-    setError(null);
-    setNotice(null);
-
-    try {
-      const updated = await disconnectVkTarget(selected.id, targetId);
-      applyUpdated(updated);
-      setNotice(ui.settings.saved);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError));
-    } finally {
-      setVkBusy(null);
-    }
-  };
-
-  const refreshVkStatus = async (): Promise<void> => {
-    if (!selected || vkBusy) {
-      return;
-    }
-
-    setVkBusy('refresh');
-    setError(null);
-    setNotice(null);
-
-    try {
-      const updated = await getCommunitySettings(selected.id);
-      applyUpdated(updated);
-
-      if (updated.vk.targets.length) {
-        setVkGroupInput('');
-      }
-
-      setNotice(ui.settings.saved);
-    } catch (requestError) {
-      setError(getErrorMessage(requestError));
-    } finally {
-      setVkBusy(null);
     }
   };
 
@@ -702,129 +582,6 @@ export default function SettingsPage() {
             >
               {savingActivityTypes ? ui.common.saving : ui.settings.saveActivityTypes}
             </button>
-          </section>
-
-          <section className="settings-section">
-            <h2>{ui.settings.vkSection}</h2>
-            <p className="hint">{ui.settings.vkHint}</p>
-
-            {!selected.vk.configured ? (
-              <p className="message message-warning">{ui.settings.vkNotConfigured}</p>
-            ) : (
-              <>
-                {selected.vk.targets.length === 0 ? (
-                  <p className="hint">{ui.settings.vkNotConnected}</p>
-                ) : (
-                  <>
-                    <span className="field-label">
-                      {ui.settings.vkConnectedGroup}
-                    </span>
-                    {selected.vk.targets.map((target) => {
-                      const groupName =
-                        target.group.name ?? `ID ${target.group.id}`;
-
-                      return (
-                        <div className="vk-target" key={target.id}>
-                          <div className="field">
-                            <span className="field-label">{groupName}</span>
-                            <span
-                              className={
-                                target.needsReconnect
-                                  ? 'badge badge-warn'
-                                  : target.enabled
-                                    ? 'badge badge-ok'
-                                    : 'badge badge-muted'
-                              }
-                            >
-                              {target.needsReconnect
-                                ? ui.settings.vkNeedsReconnect
-                                : target.enabled
-                                  ? ui.settings.vkEnabled
-                                  : ui.settings.vkDisabled}
-                            </span>
-                            {target.lastError && (
-                              <span className="hint">
-                                {ui.settings.vkLastError(target.lastError)}
-                              </span>
-                            )}
-                          </div>
-
-                          <label className="activity-type-option">
-                            <input
-                              type="checkbox"
-                              checked={target.enabled}
-                              disabled={
-                                vkBusy !== null ||
-                                (target.needsReconnect && !target.enabled)
-                              }
-                              onChange={() => {
-                                void toggleVk(target.id, target.enabled);
-                              }}
-                            />
-                            <span>{ui.settings.vkEnableLabel}</span>
-                          </label>
-
-                          <button
-                            type="button"
-                            className="link-button link-button-danger"
-                            onClick={() => {
-                              void disconnectVk(target.id, groupName);
-                            }}
-                            disabled={vkBusy !== null}
-                          >
-                            {ui.settings.vkDisconnectButton}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </>
-                )}
-
-                <div className="field">
-                  <label className="field-label" htmlFor="vk-group-input">
-                    {ui.settings.vkGroupLabel}
-                  </label>
-                  <input
-                    id="vk-group-input"
-                    className="text-input"
-                    type="text"
-                    value={vkGroupInput}
-                    onChange={(event) => setVkGroupInput(event.target.value)}
-                    placeholder={ui.settings.vkGroupPlaceholder}
-                    autoComplete="off"
-                  />
-                  <span className="hint">{ui.settings.vkGroupHint}</span>
-                </div>
-
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => {
-                    void startVkConnect();
-                  }}
-                  disabled={vkBusy !== null || !vkGroupInput.trim()}
-                >
-                  {vkBusy === 'connect'
-                    ? ui.settings.vkOpening
-                    : selected.vk.targets.length
-                      ? ui.settings.vkAddButton
-                      : ui.settings.vkConnectButton}
-                </button>
-
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    void refreshVkStatus();
-                  }}
-                  disabled={vkBusy !== null}
-                >
-                  {vkBusy === 'refresh'
-                    ? ui.common.loading
-                    : ui.settings.vkCheckStatus}
-                </button>
-              </>
-            )}
           </section>
 
           <section className="settings-section">

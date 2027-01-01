@@ -11,6 +11,7 @@ import { buildPublicUrl } from '../utils/url.js';
 import { registerEdit } from './edit.js';
 import { bot } from './instance.js';
 import { registerModerate } from './moderate.js';
+import { registerRepost } from './repost.js';
 import { handleRideonDraftInput, registerRideon } from './rideon.js';
 import { registerRideonDiscussion } from './rideonDiscussion.js';
 
@@ -174,6 +175,7 @@ bot.command('settings', async (ctx) => {
 registerRideon();
 registerEdit();
 registerModerate();
+registerRepost();
 
 bot.on('message', async (ctx, next) => {
   try {

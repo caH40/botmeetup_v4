@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { ui } from './i18n';
 import MapPage from './pages/MapPage';
+import RepostsPage from './pages/RepostsPage';
 import SettingsPage from './pages/SettingsPage';
 import TrackPage from './pages/TrackPage';
 import { getInitData, initTelegramWebApp } from './utils/telegram';
@@ -26,5 +27,13 @@ export default function App() {
     );
   }
 
-  return path.endsWith('/settings') ? <SettingsPage /> : <MapPage />;
+  if (path.endsWith('/settings')) {
+    return <SettingsPage />;
+  }
+
+  if (path.endsWith('/reposts')) {
+    return <RepostsPage />;
+  }
+
+  return <MapPage />;
 }
