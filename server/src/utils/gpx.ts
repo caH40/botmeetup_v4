@@ -10,9 +10,11 @@ export type TrackPoint = {
   ele: number | null;
 };
 
+export type TrackMapPoint = [lon: number, lat: number, ele?: number];
+
 export type ParsedTrack = TrackStats & {
   points: TrackPoint[];
-  mapPoints: [number, number][];
+  mapPoints: TrackMapPoint[];
 };
 
 export class GpxParseError extends Error {
@@ -162,9 +164,13 @@ export function parseGpx(buffer: Buffer): ParsedTrack {
 
   const stats = getTrackStats(points);
 
-  const mapPoints = simplifyPoints(points).map(
-    (point): [number, number] => [point.lon, point.lat]
-  );
+  const mapPoints = simplifyPoints(points).map((point): TrackMapPoint => {
+    if (point.ele === null) {
+      return [point.lon, point.lat];
+    }
+
+    return [point.lon, point.lat, point.ele];
+  });
 
   return { points, mapPoints, ...stats };
 }

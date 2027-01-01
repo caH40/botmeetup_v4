@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import { getPublicTrack, type PublicTrack } from '../api/client';
+import ElevationChart from '../components/ElevationChart';
 import { ui } from '../i18n';
+import {
+  buildElevationProfile,
+  type ElevationSample,
+} from '../utils/elevation';
 import { getErrorMessage } from '../utils/errors';
 
 const LEAFLET_ATTRIBUTION =
@@ -40,12 +45,33 @@ function createPointMarker(start: boolean): L.DivIcon {
   });
 }
 
+function createPositionMarker(): L.DivIcon {
+  return L.divIcon({
+    className: 'track-position-marker',
+    html: '<span class="track-position-marker-pulse"></span><span class="track-position-marker-dot"></span>',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
 export default function TrackPage() {
   const token = getToken();
   const [data, setData] = useState<PublicTrack | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activePoint, setActivePoint] = useState<ElevationSample | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const positionMarkerRef = useRef<L.Marker | null>(null);
+  const elevationProfile = useMemo(
+    () => buildElevationProfile(data?.track.points ?? []),
+    [data]
+  );
+  const initialPoint = useMemo<ElevationSample | null>(() => {
+    const firstPoint = elevationProfile.points[0];
+
+    return firstPoint ? { ...firstPoint, gradientPercent: null } : null;
+  }, [elevationProfile]);
+  const selectedPoint = activePoint ?? initialPoint;
 
   useEffect(() => {
     if (!token) {
@@ -86,10 +112,11 @@ export default function TrackPage() {
     }
 
     const map = L.map(container, {
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: true,
     });
     map.attributionControl.setPrefix(LEAFLET_ATTRIBUTION);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution:
@@ -115,12 +142,38 @@ export default function TrackPage() {
         L.marker(start, { icon: createPointMarker(true) }).addTo(map);
         L.marker(finish, { icon: createPointMarker(false) }).addTo(map);
       }
+
+      const firstPoint = elevationProfile.points[0];
+
+      if (firstPoint) {
+        positionMarkerRef.current = L.marker([firstPoint.lat, firstPoint.lon], {
+          icon: createPositionMarker(),
+          interactive: false,
+          zIndexOffset: 1000,
+        }).addTo(map);
+      }
     }
 
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    resizeObserver.observe(container);
+
     return () => {
+      resizeObserver.disconnect();
+      positionMarkerRef.current = null;
       map.remove();
     };
-  }, [data]);
+  }, [data, elevationProfile]);
+
+  useEffect(() => {
+    if (positionMarkerRef.current && selectedPoint) {
+      positionMarkerRef.current.setLatLng([
+        selectedPoint.lat,
+        selectedPoint.lon,
+      ]);
+    }
+  }, [selectedPoint]);
 
   if (loading) {
     return (
@@ -140,6 +193,7 @@ export default function TrackPage() {
 
   const downloadUrl = `/api/track/${encodeURIComponent(token)}/gpx`;
   const track = data.track;
+  const hasElevationProfile = elevationProfile.points.length >= 2;
   const hasElevationGain =
     track.elevationGainM > 0 ||
     track.lowestElevM != null ||
@@ -189,30 +243,61 @@ export default function TrackPage() {
   ];
 
   return (
-    <div className="page track-page app-page">
-      <header className="page-header">
-        <h1>{ui.track.title}</h1>
-        <p className="page-subtitle">{data.community.title}</p>
+    <div className="track-page app-page">
+      <header className="page-header track-header">
+        <div>
+          <h1>{ui.track.title}</h1>
+          <p className="page-subtitle">{data.community.title}</p>
+        </div>
+        <span className="track-header-chip">
+          {formatDistance(track.distanceM)}
+        </span>
       </header>
 
-      <div className="map-wrapper track-map-wrapper">
-        <div ref={mapContainerRef} className="map-container" />
-      </div>
+      <div className="track-layout">
+        <section className="track-map-card" aria-label={ui.track.mapLabel}>
+          <div ref={mapContainerRef} className="map-container" />
+        </section>
 
-      <section className="settings-section">
-        <div className="track-stats">
-          {stats.map((stat) => (
-            <div key={stat.label}>
-              <div className="field-label">{stat.label}</div>
-              <strong>{stat.value}</strong>
+        <aside className="track-sidebar">
+          {hasElevationProfile ? (
+            <ElevationChart
+              profile={elevationProfile}
+              activePoint={selectedPoint}
+              onActivePointChange={setActivePoint}
+            />
+          ) : (
+            <section className="track-card track-chart-card track-chart-empty">
+              <h2>{ui.track.elevationProfile}</h2>
+              <p className="hint">{ui.track.noElevationData}</p>
+            </section>
+          )}
+
+          <section className="track-card track-data-card">
+            <div className="track-data-head">
+              <h2>{ui.track.statsTitle}</h2>
+              <span className="track-file-name" title={track.fileName}>
+                {track.fileName}
+              </span>
             </div>
-          ))}
-        </div>
-
-        <a className="primary-button track-download" href={downloadUrl} download>
-          {ui.track.download}
-        </a>
-      </section>
+            <div className="track-stats">
+              {stats.map((stat) => (
+                <div className="track-stat" key={stat.label}>
+                  <span className="track-stat-label">{stat.label}</span>
+                  <strong className="track-stat-value">{stat.value}</strong>
+                </div>
+              ))}
+            </div>
+            <a
+              className="primary-button track-download"
+              href={downloadUrl}
+              download
+            >
+              {ui.track.download}
+            </a>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

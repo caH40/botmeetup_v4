@@ -19,7 +19,7 @@ describe('parseGpx', () => {
     const result = parseGpx(Buffer.from(GPX));
 
     expect(result.points).toHaveLength(3);
-    expect(result.mapPoints[0]).toEqual([43.061, 44.039]);
+    expect(result.mapPoints[0]).toEqual([43.061, 44.039, 500]);
     expect(result.distanceM).toBeGreaterThan(200);
     expect(result.elevationGainM).toBe(10);
     expect(result.avgGrade).toBeGreaterThan(0);
@@ -31,5 +31,13 @@ describe('parseGpx', () => {
   it('отбрасывает файлы без маршрута', () => {
     expect(() => parseGpx(Buffer.from('<gpx><wpt lat="44" lon="43" /></gpx>'))).toThrow();
     expect(() => parseGpx(Buffer.from('not xml'))).toThrow();
+  });
+
+  it('не добавляет пустую высоту в точку маршрута', () => {
+    const result = parseGpx(
+      Buffer.from(GPX.replace('<ele>500</ele>', ''))
+    );
+
+    expect(result.mapPoints[0]).toEqual([43.061, 44.039]);
   });
 });

@@ -4,6 +4,7 @@ import { AnnouncementModel } from '../../models/Announcement.js';
 import { CommunityModel } from '../../models/Community.js';
 import { TrackModel } from '../../models/Track.js';
 import { buildPublicStorageUrl, getStorageObject } from '../../services/storage.js';
+import { parseGpx } from '../../utils/gpx.js';
 import { HttpError } from '../../utils/http.js';
 
 export const trackRouter = Router();
@@ -39,6 +40,28 @@ async function findPublishedTrack(token: string) {
 
 trackRouter.get('/:token', async (req, res) => {
   const { track, community } = await findPublishedTrack(String(req.params.token ?? ''));
+  let points: [number, number, number?][] = track.points.map(
+    (point): [number, number, number?] => {
+      const lon = Number(point[0]);
+      const lat = Number(point[1]);
+      const elevation = point[2];
+
+      return elevation === undefined || elevation === null
+        ? [lon, lat]
+        : [lon, lat, Number(elevation)];
+    }
+  );
+
+  if (!points.some((point) => Number.isFinite(point[2]))) {
+    try {
+      points = parseGpx(await getStorageObject(track.gpxKey)).mapPoints;
+    } catch (error) {
+      console.error(
+        'Не удалось восстановить профиль высоты трека:',
+        error instanceof Error ? error.message : 'unknown'
+      );
+    }
+  }
 
   res.json({
     track: {
@@ -50,7 +73,7 @@ trackRouter.get('/:token', async (req, res) => {
       maxGrade: track.maxGrade ?? null,
       lowestElevM: track.lowestElevM ?? null,
       highestElevM: track.highestElevM ?? null,
-      points: track.points,
+      points,
       imageUrl: buildPublicStorageUrl(track.imageKey),
     },
     community: {

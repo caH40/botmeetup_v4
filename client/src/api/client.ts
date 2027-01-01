@@ -90,7 +90,7 @@ export type PublicTrack = {
     maxGrade: number | null;
     lowestElevM: number | null;
     highestElevM: number | null;
-    points: [number, number][];
+    points: [number, number, number?][];
     imageUrl: string;
   };
   community: {

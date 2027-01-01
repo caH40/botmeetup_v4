@@ -24,7 +24,9 @@ export async function createTrackFromGpx(args: {
   gpx: Buffer;
 }): Promise<{ _id: Types.ObjectId }> {
   const parsed = parseGpx(args.gpx);
-  const image = await renderTrackMapImage(parsed.mapPoints);
+  const image = await renderTrackMapImage(
+    parsed.mapPoints.map(([lon, lat]) => [lon, lat])
+  );
   const token = randomBytes(16).toString('hex');
   const keys = draftTrackStorageKeys(token);
 
