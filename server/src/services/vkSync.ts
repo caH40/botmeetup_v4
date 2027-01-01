@@ -61,6 +61,10 @@ function retryDelay(attempts: number): number {
   return Math.min(60 * 60_000, 5_000 * 2 ** Math.min(attempts, 8));
 }
 
+function isOptionalAttachmentError(error: unknown): boolean {
+  return error instanceof VkApiError && (error.code === 15 || error.code === 100);
+}
+
 function postGuid(job: VkSyncJobLean): string {
   return createHash('sha1')
     .update(`${String(job.targetId)}:${String(job.announcementId)}`)
@@ -208,13 +212,21 @@ async function upsertVkPublication(
       : null;
 
   if (track?.imageKey && !mapPhotoAttachment) {
-    const mapPhoto = await getStorageObject(track.imageKey);
-    mapPhotoAttachment = await vkUploadWallPhoto(
-      accessToken,
-      target.vkGroupId,
-      mapPhoto,
-      { filename: 'track-map.png', contentType: 'image/png' }
-    );
+    try {
+      const mapPhoto = await getStorageObject(track.imageKey);
+      mapPhotoAttachment = await vkUploadWallPhoto(
+        accessToken,
+        target.vkGroupId,
+        mapPhoto,
+        { filename: 'track-map.png', contentType: 'image/png' }
+      );
+    } catch (error) {
+      if (!isOptionalAttachmentError(error)) {
+        throw error;
+      }
+
+      logError('Не удалось прикрепить карту трека к VK:', error);
+    }
   }
 
   let trackDocAttachment =
@@ -223,16 +235,33 @@ async function upsertVkPublication(
       : null;
 
   if (track?.gpxKey && !trackDocAttachment) {
-    const gpx = await getStorageObject(track.gpxKey);
-    const fileName = track.fileName || 'track.gpx';
+    const hasDocsScope = target.scope.split(/\s+/).includes('docs');
 
-    trackDocAttachment = await vkUploadWallDocument(
-      accessToken,
-      target.vkGroupId,
-      gpx,
-      fileName,
-      fileName
-    );
+    if (!hasDocsScope) {
+      logError(
+        'GPX-файл не прикреплён к VK:',
+        new Error('токен VK не содержит права docs')
+      );
+    } else {
+      try {
+        const gpx = await getStorageObject(track.gpxKey);
+        const fileName = track.fileName || 'track.gpx';
+
+        trackDocAttachment = await vkUploadWallDocument(
+          accessToken,
+          target.vkGroupId,
+          gpx,
+          fileName,
+          fileName
+        );
+      } catch (error) {
+        if (!isOptionalAttachmentError(error)) {
+          throw error;
+        }
+
+        logError('Не удалось прикрепить GPX-файл к VK:', error);
+      }
+    }
   }
 
   const attachments = [
