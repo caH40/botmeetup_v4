@@ -1,7 +1,10 @@
+import WebApp from '@twa-dev/sdk';
 import { useEffect, useRef } from 'react';
 
+const telegramWebApp = WebApp as unknown as TelegramWebApp;
+
 export function getWebApp(): TelegramWebApp | null {
-  return window.Telegram?.WebApp ?? null;
+  return telegramWebApp;
 }
 
 const devInitData = import.meta.env.DEV
