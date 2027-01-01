@@ -27,16 +27,20 @@ export type CommunityKeys = {
   openWeatherApiKey: boolean;
 };
 
-export type VkIntegration = {
-  configured: boolean;
-  connected: boolean;
+export type VkTarget = {
+  id: string;
   enabled: boolean;
   needsReconnect: boolean;
   group: {
     id: number;
     name: string | null;
-  } | null;
+  };
   lastError: string | null;
+};
+
+export type VkIntegration = {
+  configured: boolean;
+  targets: VkTarget[];
 };
 
 export type CommunitySettings = {
@@ -245,13 +249,28 @@ export async function getVkConnectUrl(
 
 export async function setVkSyncEnabled(
   communityId: string,
+  targetId: string,
   enabled: boolean
 ): Promise<CommunitySettings> {
   const data = await request<{ community: CommunitySettings }>(
-    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk`,
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/${encodeURIComponent(targetId)}`,
     {
       method: 'PATCH',
       body: JSON.stringify({ enabled }),
+    }
+  );
+
+  return data.community;
+}
+
+export async function disconnectVkTarget(
+  communityId: string,
+  targetId: string
+): Promise<CommunitySettings> {
+  const data = await request<{ community: CommunitySettings }>(
+    `/api/mini-app/settings/community/${encodeURIComponent(communityId)}/vk/${encodeURIComponent(targetId)}`,
+    {
+      method: 'DELETE',
     }
   );
 

@@ -92,6 +92,10 @@ button:disabled {
   color: var(--button);
 }
 
+.link-button-danger {
+  color: var(--destructive);
+}
+
 .map-page {
   display: flex;
   flex-direction: column;
@@ -301,6 +305,15 @@ button:disabled {
 .settings-section h2 {
   margin: 0;
   font-size: 16px;
+}
+
+.vk-target {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--secondary-bg);
 }
 
 .field {

@@ -3,12 +3,16 @@ import mongoose from 'mongoose';
 import { bot } from './bot/index.js';
 import { env } from './config/env.js';
 import { connectMongo } from './database/mongo.js';
+import { VkTargetModel } from './models/VkTarget.js';
 import { startAnnouncementScheduler } from './services/announcementScheduler.js';
 import { startVkSyncWorker } from './services/vkSync.js';
 import { createApp } from './server/app.js';
 
 async function main(): Promise<void> {
   await connectMongo();
+  // При переходе на несколько VK-целей убираем прежний уникальный индекс
+  // communityId_1 и создаём актуальные индексы VkTarget.
+  await VkTargetModel.syncIndexes();
 
   const app = createApp();
   const server = app.listen(env.SERVER_PORT, () => {

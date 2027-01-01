@@ -6,7 +6,6 @@ const vkTargetSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'Community',
       required: true,
-      unique: true,
       index: true,
     },
     vkGroupId: { type: Number, required: true },
@@ -24,6 +23,8 @@ const vkTargetSchema = new Schema(
   },
   { timestamps: true }
 );
+
+vkTargetSchema.index({ communityId: 1, vkGroupId: 1 }, { unique: true });
 
 export type VkTarget = InferSchemaType<typeof vkTargetSchema>;
 

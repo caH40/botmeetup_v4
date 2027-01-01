@@ -106,6 +106,7 @@ export async function saveVkConnection(args: {
 }): Promise<VkTargetLean> {
   const existing = await VkTargetModel.findOne({
     communityId: args.communityId,
+    vkGroupId: args.groupId,
   }).lean<VkTargetLean>();
   const update = {
     vkGroupId: args.groupId,
@@ -127,15 +128,8 @@ export async function saveVkConnection(args: {
     connectedAt: new Date(),
   };
 
-  if (existing && existing.vkGroupId !== args.groupId) {
-    await Promise.all([
-      VkPublicationModel.deleteMany({ targetId: existing._id }),
-      VkSyncJobModel.deleteMany({ targetId: existing._id }),
-    ]);
-  }
-
   const target = await VkTargetModel.findOneAndUpdate(
-    { communityId: args.communityId },
+    { communityId: args.communityId, vkGroupId: args.groupId },
     { $set: update },
     { upsert: true, returnDocument: 'after' }
   ).lean<VkTargetLean>();
@@ -144,7 +138,7 @@ export async function saveVkConnection(args: {
     throw new Error('Не удалось сохранить подключение VK');
   }
 
-  if (!existing || existing.vkGroupId === args.groupId) {
+  if (existing) {
     await VkSyncJobModel.updateMany(
       { targetId: target._id, status: { $in: ['pending', 'error'] } },
       {
@@ -162,11 +156,12 @@ export async function saveVkConnection(args: {
 }
 
 export async function setVkSyncEnabled(
+  targetId: Types.ObjectId | string,
   communityId: Types.ObjectId | string,
   enabled: boolean
 ): Promise<VkTargetLean | null> {
   const target = await VkTargetModel.findOneAndUpdate(
-    { communityId },
+    { _id: targetId, communityId },
     { $set: { enabled } },
     { returnDocument: 'after' }
   ).lean<VkTargetLean>();
@@ -177,6 +172,27 @@ export async function setVkSyncEnabled(
       { $set: { nextAttemptAt: new Date() } }
     );
   }
+
+  return target;
+}
+
+export async function disconnectVkTarget(
+  targetId: string,
+  communityId: Types.ObjectId | string
+): Promise<VkTargetLean | null> {
+  const target = await VkTargetModel.findOneAndDelete({
+    _id: targetId,
+    communityId,
+  }).lean<VkTargetLean>();
+
+  if (!target) {
+    return null;
+  }
+
+  await Promise.all([
+    VkPublicationModel.deleteMany({ targetId: target._id }),
+    VkSyncJobModel.deleteMany({ targetId: target._id }),
+  ]);
 
   return target;
 }

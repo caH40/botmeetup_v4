@@ -27,7 +27,10 @@ import {
   createVkAuthorizationUrl,
   isVkOAuthConfigured,
 } from '../../services/vkOAuth.js';
-import { setVkSyncEnabled } from '../../services/vkTargets.js';
+import {
+  disconnectVkTarget,
+  setVkSyncEnabled,
+} from '../../services/vkTargets.js';
 import { getCommunityActivityTypes } from '../../utils/activity.js';
 import { isValidCoords } from '../../utils/coords.js';
 import { shouldMirrorWeatherPlace } from '../../utils/draftPlaces.js';
@@ -79,27 +82,29 @@ function placeDto(place: PlaceLike) {
   };
 }
 
-function vkSettingsDto(target: VkTargetLean | null) {
+function vkSettingsDto(targets: VkTargetLean[]) {
   return {
     configured: isVkOAuthConfigured(),
-    connected: Boolean(target),
-    enabled: target?.enabled ?? false,
-    needsReconnect: target?.needsReconnect ?? false,
-    group: target
-      ? {
-          id: target.vkGroupId,
-          name: target.vkGroupName ?? null,
-        }
-      : null,
-    lastError: target?.lastError ?? null,
+    targets: targets.map((target) => ({
+      id: String(target._id),
+      group: {
+        id: target.vkGroupId,
+        name: target.vkGroupName ?? null,
+      },
+      enabled: target.enabled,
+      needsReconnect: target.needsReconnect,
+      lastError: target.lastError ?? null,
+    })),
   };
 }
 
 async function communitySettingsDto(community: CommunityLean) {
   const keys = getCommunityKeys(community);
-  const vkTarget = await VkTargetModel.findOne({
+  const vkTargets = await VkTargetModel.find({
     communityId: community._id,
-  }).lean<VkTargetLean>();
+  })
+    .sort({ createdAt: 1 })
+    .lean<VkTargetLean[]>();
 
   return {
     id: String(community._id),
@@ -135,7 +140,7 @@ async function communitySettingsDto(community: CommunityLean) {
     sharedLimits: getSharedQuotaLimits(),
     canCreateAnnouncement: keys.canCreateAnnouncement,
     canUseWeather: keys.canUseWeather,
-    vk: vkSettingsDto(vkTarget),
+    vk: vkSettingsDto(vkTargets),
   };
 }
 
@@ -446,7 +451,7 @@ const updateVkSchema = z.object({
   enabled: z.boolean(),
 });
 
-miniAppRouter.patch('/settings/community/:id/vk', async (req, res) => {
+miniAppRouter.patch('/settings/community/:id/vk/:targetId', async (req, res) => {
   const user = requireTelegramUser(req);
   const parsedBody = updateVkSchema.safeParse(req.body);
 
@@ -455,19 +460,44 @@ miniAppRouter.patch('/settings/community/:id/vk', async (req, res) => {
   }
 
   const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
+  const targetId = String(req.params.targetId ?? '');
+
+  if (!isObjectIdString(targetId)) {
+    throw new HttpError(404, 'VK-сообщество не найдено');
+  }
+
   const target = await VkTargetModel.findOne({
+    _id: targetId,
     communityId: community._id,
   }).lean<VkTargetLean>();
 
   if (!target) {
-    throw new HttpError(409, 'VK ещё не подключён');
+    throw new HttpError(404, 'VK-сообщество не найдено');
   }
 
   if (parsedBody.data.enabled && target.needsReconnect) {
     throw new HttpError(409, 'Требуется переподключить VK');
   }
 
-  await setVkSyncEnabled(community._id, parsedBody.data.enabled);
+  await setVkSyncEnabled(targetId, community._id, parsedBody.data.enabled);
+  res.json({ community: await communitySettingsDto(community) });
+});
+
+miniAppRouter.delete('/settings/community/:id/vk/:targetId', async (req, res) => {
+  const user = requireTelegramUser(req);
+  const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
+  const targetId = String(req.params.targetId ?? '');
+
+  if (!isObjectIdString(targetId)) {
+    throw new HttpError(404, 'VK-сообщество не найдено');
+  }
+
+  const target = await disconnectVkTarget(targetId, community._id);
+
+  if (!target) {
+    throw new HttpError(404, 'VK-сообщество не найдено');
+  }
+
   res.json({ community: await communitySettingsDto(community) });
 });
 

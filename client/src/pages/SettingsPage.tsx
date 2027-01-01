@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import {
+  disconnectVkTarget,
   getCommunitySettings,
   getOwnedCommunities,
   getVkConnectUrl,
@@ -113,7 +114,7 @@ export default function SettingsPage() {
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
   const [savingActivityTypes, setSavingActivityTypes] = useState(false);
   const [vkGroupInput, setVkGroupInput] = useState('');
-  const [vkBusy, setVkBusy] = useState<'connect' | 'toggle' | 'refresh' | null>(null);
+  const [vkBusy, setVkBusy] = useState<string | null>(null);
 
   const timezoneOptions = useMemo(() => getTimezoneOptions(timezone), [timezone]);
 
@@ -393,17 +394,51 @@ export default function SettingsPage() {
     }
   };
 
-  const toggleVk = async (): Promise<void> => {
-    if (!selected || !selected.vk.connected || vkBusy) {
+  const toggleVk = async (
+    targetId: string,
+    currentlyEnabled: boolean
+  ): Promise<void> => {
+    if (!selected || vkBusy) {
       return;
     }
 
-    setVkBusy('toggle');
+    setVkBusy(`toggle:${targetId}`);
     setError(null);
     setNotice(null);
 
     try {
-      const updated = await setVkSyncEnabled(selected.id, !selected.vk.enabled);
+      const updated = await setVkSyncEnabled(
+        selected.id,
+        targetId,
+        !currentlyEnabled
+      );
+      applyUpdated(updated);
+      setNotice(ui.settings.saved);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setVkBusy(null);
+    }
+  };
+
+  const disconnectVk = async (
+    targetId: string,
+    groupName: string
+  ): Promise<void> => {
+    if (!selected || vkBusy) {
+      return;
+    }
+
+    if (!window.confirm(ui.settings.vkDisconnectConfirm(groupName))) {
+      return;
+    }
+
+    setVkBusy(`disconnect:${targetId}`);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const updated = await disconnectVkTarget(selected.id, targetId);
       applyUpdated(updated);
       setNotice(ui.settings.saved);
     } catch (requestError) {
@@ -426,7 +461,7 @@ export default function SettingsPage() {
       const updated = await getCommunitySettings(selected.id);
       applyUpdated(updated);
 
-      if (updated.vk.connected) {
+      if (updated.vk.targets.length) {
         setVkGroupInput('');
       }
 
@@ -677,61 +712,77 @@ export default function SettingsPage() {
               <p className="message message-warning">{ui.settings.vkNotConfigured}</p>
             ) : (
               <>
-                {selected.vk.connected && selected.vk.group ? (
-                  <>
-                    <div className="field">
-                      <span className="field-label">
-                        {ui.settings.vkConnectedGroup}
-                      </span>
-                      <span>
-                        {selected.vk.group.name ?? `ID ${selected.vk.group.id}`}
-                      </span>
-                      <span
-                        className={
-                          selected.vk.needsReconnect
-                            ? 'badge badge-warn'
-                            : selected.vk.enabled
-                              ? 'badge badge-ok'
-                              : 'badge badge-muted'
-                        }
-                      >
-                        {selected.vk.needsReconnect
-                          ? ui.settings.vkNeedsReconnect
-                          : selected.vk.enabled
-                            ? ui.settings.vkEnabled
-                            : ui.settings.vkDisabled}
-                      </span>
-                      {selected.vk.lastError && (
-                        <span className="hint">
-                          {ui.settings.vkLastError(selected.vk.lastError)}
-                        </span>
-                      )}
-                    </div>
-
-                    <label className="activity-type-option">
-                      <input
-                        type="checkbox"
-                        checked={selected.vk.enabled}
-                        disabled={
-                          vkBusy !== null ||
-                          (selected.vk.needsReconnect && !selected.vk.enabled)
-                        }
-                        onChange={() => {
-                          void toggleVk();
-                        }}
-                      />
-                      <span>{ui.settings.vkEnableLabel}</span>
-                    </label>
-                  </>
-                ) : (
+                {selected.vk.targets.length === 0 ? (
                   <p className="hint">{ui.settings.vkNotConnected}</p>
+                ) : (
+                  <>
+                    <span className="field-label">
+                      {ui.settings.vkConnectedGroup}
+                    </span>
+                    {selected.vk.targets.map((target) => {
+                      const groupName =
+                        target.group.name ?? `ID ${target.group.id}`;
+
+                      return (
+                        <div className="vk-target" key={target.id}>
+                          <div className="field">
+                            <span className="field-label">{groupName}</span>
+                            <span
+                              className={
+                                target.needsReconnect
+                                  ? 'badge badge-warn'
+                                  : target.enabled
+                                    ? 'badge badge-ok'
+                                    : 'badge badge-muted'
+                              }
+                            >
+                              {target.needsReconnect
+                                ? ui.settings.vkNeedsReconnect
+                                : target.enabled
+                                  ? ui.settings.vkEnabled
+                                  : ui.settings.vkDisabled}
+                            </span>
+                            {target.lastError && (
+                              <span className="hint">
+                                {ui.settings.vkLastError(target.lastError)}
+                              </span>
+                            )}
+                          </div>
+
+                          <label className="activity-type-option">
+                            <input
+                              type="checkbox"
+                              checked={target.enabled}
+                              disabled={
+                                vkBusy !== null ||
+                                (target.needsReconnect && !target.enabled)
+                              }
+                              onChange={() => {
+                                void toggleVk(target.id, target.enabled);
+                              }}
+                            />
+                            <span>{ui.settings.vkEnableLabel}</span>
+                          </label>
+
+                          <button
+                            type="button"
+                            className="link-button link-button-danger"
+                            onClick={() => {
+                              void disconnectVk(target.id, groupName);
+                            }}
+                            disabled={vkBusy !== null}
+                          >
+                            {ui.settings.vkDisconnectButton}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </>
                 )}
 
                 <div className="field">
                   <label className="field-label" htmlFor="vk-group-input">
-                    {selected.vk.connected
-                      ? ui.settings.vkReconnectLabel
-                      : ui.settings.vkGroupLabel}
+                    {ui.settings.vkGroupLabel}
                   </label>
                   <input
                     id="vk-group-input"
@@ -755,8 +806,8 @@ export default function SettingsPage() {
                 >
                   {vkBusy === 'connect'
                     ? ui.settings.vkOpening
-                    : selected.vk.connected
-                      ? ui.settings.vkReconnectButton
+                    : selected.vk.targets.length
+                      ? ui.settings.vkAddButton
                       : ui.settings.vkConnectButton}
                 </button>
 

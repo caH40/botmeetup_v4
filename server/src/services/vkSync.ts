@@ -78,31 +78,33 @@ export async function enqueueVkSyncForAnnouncement(
       return;
     }
 
-    const target = await VkTargetModel.findOne({
+    const targets = await VkTargetModel.find({
       communityId: announcement.communityId,
     })
       .select('_id')
       .lean();
 
-    if (!target) {
+    if (!targets.length) {
       return;
     }
 
-    await VkSyncJobModel.updateOne(
-      { announcementId: announcement._id, targetId: target._id },
-      {
-        $set: {
-          communityId: announcement.communityId,
-          action,
-          status: 'pending',
-          attempts: 0,
-          nextAttemptAt: new Date(),
-          lastError: null,
+    for (const target of targets) {
+      await VkSyncJobModel.updateOne(
+        { announcementId: announcement._id, targetId: target._id },
+        {
+          $set: {
+            communityId: announcement.communityId,
+            action,
+            status: 'pending',
+            attempts: 0,
+            nextAttemptAt: new Date(),
+            lastError: null,
+          },
+          $inc: { revision: 1 },
         },
-        $inc: { revision: 1 },
-      },
-      { upsert: true }
-    );
+        { upsert: true }
+      );
+    }
   } catch (error) {
     logError('Не удалось поставить объявление в очередь VK:', error);
   }

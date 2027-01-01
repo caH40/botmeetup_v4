@@ -214,12 +214,15 @@ export async function vkUploadWallPhoto(
     filename: 'photo.jpg',
     contentType: 'image/jpeg',
   });
+  const formLength = form.getLengthSync();
 
   const uploadResponse = await vkHttp.post<VkUploadedPhoto>(
     uploadInfo.upload_url,
     form,
     {
-      headers: form.getHeaders(),
+      // VK upload принимает этот multipart только с явным Content-Length:
+      // без него отвечает HTTP 200, но с пустым полем photo.
+      headers: { ...form.getHeaders(), 'Content-Length': formLength },
       maxBodyLength: Infinity,
       maxContentLength: Infinity,
       validateStatus: () => true,
@@ -234,6 +237,12 @@ export async function vkUploadWallPhoto(
     uploaded.server === undefined ||
     !uploaded.hash
   ) {
+    console.error(
+      'VK не принял загружаемое фото:',
+      uploadResponse.status,
+      uploadResponse.headers['content-type'],
+      uploaded && typeof uploaded === 'object' ? Object.keys(uploaded) : typeof uploaded
+    );
     throw new VkApiError(
       uploadResponse.status,
       'Не удалось загрузить фото в VK',
