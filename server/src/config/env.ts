@@ -20,7 +20,7 @@ const envSchema = z.object({
   VK_CLIENT_ID: z.string().trim().default(''),
   VK_SERVICE_TOKEN: z.string().trim().default(''),
   VK_REDIRECT_URI: z.string().trim().default(''),
-  VK_OAUTH_SCOPE: z.string().trim().default('wall photos groups'),
+  VK_OAUTH_SCOPE: z.string().trim().default('wall photos groups docs'),
   VK_API_VERSION: z.string().trim().default('5.199'),
   VK_PROXY: z.string().default(''),
   MAX_ANNOUNCEMENTS_PER_DAY: z.coerce.number().int().positive().default(2),

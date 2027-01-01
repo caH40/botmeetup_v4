@@ -23,6 +23,10 @@ const vkPublicationSchema = new Schema(
     vkPostId: { type: Number, required: true },
     vkPhotoAttachment: { type: String, required: true },
     vkPhotoStorageKey: { type: String, required: true },
+    vkMapPhotoAttachment: { type: String, default: null },
+    vkMapPhotoStorageKey: { type: String, default: null },
+    vkTrackDocAttachment: { type: String, default: null },
+    vkTrackDocStorageKey: { type: String, default: null },
     lastSyncedAt: { type: Date, default: null },
   },
   { timestamps: true }

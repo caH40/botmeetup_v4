@@ -40,7 +40,7 @@ export function getVkOAuthRedirectUri(): string {
 }
 
 export function getVkOAuthScope(): string {
-  return env.VK_OAUTH_SCOPE || 'wall photos groups';
+  return env.VK_OAUTH_SCOPE || 'wall photos groups docs';
 }
 
 function hashState(state: string): string {

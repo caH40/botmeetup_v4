@@ -197,7 +197,8 @@ type VkSavedPhoto = {
 export async function vkUploadWallPhoto(
   accessToken: string,
   groupId: number,
-  photo: Buffer
+  photo: Buffer,
+  options: { filename?: string; contentType?: string } = {}
 ): Promise<string> {
   const uploadInfo = await vkCall<VkWallUploadInfo>(
     'photos.getWallUploadServer',
@@ -211,8 +212,8 @@ export async function vkUploadWallPhoto(
 
   const form = new FormData();
   form.append('photo', photo, {
-    filename: 'photo.jpg',
-    contentType: 'image/jpeg',
+    filename: options.filename ?? 'photo.jpg',
+    contentType: options.contentType ?? 'image/jpeg',
   });
   const formLength = form.getLengthSync();
 
@@ -271,11 +272,96 @@ export async function vkUploadWallPhoto(
   return `photo${ownerId}_${mediaId}`;
 }
 
+type VkUploadedDocument = {
+  file?: string;
+};
+
+type VkSavedDocument = {
+  id?: number;
+  owner_id?: number;
+};
+
+type VkDocsSaveResponse =
+  | {
+      type?: string;
+      doc?: VkSavedDocument;
+    }
+  | Array<{
+      type?: string;
+      doc?: VkSavedDocument;
+    }>;
+
+export async function vkUploadWallDocument(
+  accessToken: string,
+  groupId: number,
+  document: Buffer,
+  filename: string,
+  title: string
+): Promise<string> {
+  const uploadInfo = await vkCall<VkWallUploadInfo>(
+    'docs.getWallUploadServer',
+    { group_id: Math.abs(groupId) },
+    accessToken
+  );
+
+  if (!uploadInfo?.upload_url) {
+    throw new VkApiError(0, 'VK не вернул адрес загрузки документа', false);
+  }
+
+  const form = new FormData();
+  form.append('file', document, {
+    filename,
+    contentType: 'application/gpx+xml',
+  });
+  const formLength = form.getLengthSync();
+  const uploadResponse = await vkHttp.post<VkUploadedDocument>(
+    uploadInfo.upload_url,
+    form,
+    {
+      headers: { ...form.getHeaders(), 'Content-Length': formLength },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+      validateStatus: () => true,
+    }
+  );
+  const uploaded = uploadResponse.data;
+
+  if (uploadResponse.status >= 400 || !uploaded?.file) {
+    console.error(
+      'VK не принял загружаемый документ:',
+      uploadResponse.status,
+      uploadResponse.headers['content-type'],
+      uploaded && typeof uploaded === 'object' ? Object.keys(uploaded) : typeof uploaded
+    );
+    throw new VkApiError(
+      uploadResponse.status,
+      'Не удалось загрузить документ в VK',
+      uploadResponse.status === 429 || uploadResponse.status >= 500
+    );
+  }
+
+  const saved = await vkCall<VkDocsSaveResponse>(
+    'docs.save',
+    { file: uploaded.file, title },
+    accessToken
+  );
+  const response = Array.isArray(saved) ? saved[0] : saved;
+  const doc = response?.doc;
+  const docId = Number(doc?.id);
+  const ownerId = Number(doc?.owner_id);
+
+  if (!Number.isSafeInteger(docId) || !Number.isSafeInteger(ownerId)) {
+    throw new VkApiError(0, 'VK не вернул сохранённый документ', false);
+  }
+
+  return `doc${ownerId}_${docId}`;
+}
+
 export async function vkWallPost(
   accessToken: string,
   groupId: number,
   message: string,
-  photoAttachment: string,
+  attachments: string,
   guid: string
 ): Promise<number> {
   const data = await vkCall<{ post_id?: number }>(
@@ -284,7 +370,7 @@ export async function vkWallPost(
       owner_id: -Math.abs(groupId),
       from_group: 1,
       message,
-      attachments: photoAttachment,
+      attachments,
       guid,
     },
     accessToken
@@ -303,13 +389,13 @@ export async function vkWallEdit(
   groupId: number,
   postId: number,
   message: string,
-  photoAttachment: string
+  attachments: string
 ): Promise<void> {
   await vkCall('wall.edit', {
     owner_id: -Math.abs(groupId),
     post_id: postId,
     message,
-    attachments: photoAttachment,
+    attachments,
   }, accessToken);
 }
 

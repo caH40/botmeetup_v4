@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Types } from 'mongoose';
 
 import { AnnouncementModel } from '../models/Announcement.js';
+import { CommunityModel } from '../models/Community.js';
 import { PlaceModel } from '../models/Place.js';
 import { TrackModel } from '../models/Track.js';
 import { VkPublicationModel } from '../models/VkPublication.js';
@@ -14,6 +15,7 @@ import { buildVkAnnouncementText } from './vkAnnouncementText.js';
 import {
   VkApiError,
   isVkRetryableError,
+  vkUploadWallDocument,
   vkUploadWallPhoto,
   vkWallDelete,
   vkWallEdit,
@@ -154,9 +156,16 @@ async function upsertVkPublication(
     throw new Error('Не найдено место старта объявления');
   }
 
+  const community = await CommunityModel.findById(announcement.communityId)
+    .select('channelUsername')
+    .lean();
+  const channelUsername = community?.channelUsername?.replace(/^@/, '');
   const track = announcement.trackId
-    ? await TrackModel.findById(announcement.trackId).select('token').lean()
+    ? await TrackModel.findById(announcement.trackId)
+        .select('token fileName gpxKey imageKey')
+        .lean()
     : null;
+  const trackUrl = track?.token ? buildPublicUrl(`/track/${track.token}`) : null;
   const message = buildVkAnnouncementText({
     activityType: announcement.activityType ?? null,
     startAt: announcement.startAt,
@@ -164,12 +173,12 @@ async function upsertVkPublication(
     description: announcement.description ?? null,
     distance: announcement.distance,
     speed: announcement.speed,
-    leader: announcement.authorUsername
-      ? `@${announcement.authorUsername}`
-      : null,
     cancelled: announcement.status === 'cancelled',
     startPlace,
-    trackUrl: track?.token ? buildPublicUrl(`/track/${track.token}`) : null,
+    trackUrl,
+    telegramPostUrl: channelUsername
+      ? `https://t.me/${encodeURIComponent(channelUsername)}/${announcement.channelMessageId}`
+      : null,
   });
   const photoStorageKey =
     announcement.status === 'cancelled'
@@ -193,6 +202,44 @@ async function upsertVkPublication(
     );
   }
 
+  let mapPhotoAttachment =
+    track?.imageKey && publication?.vkMapPhotoStorageKey === track.imageKey
+      ? (publication.vkMapPhotoAttachment ?? null)
+      : null;
+
+  if (track?.imageKey && !mapPhotoAttachment) {
+    const mapPhoto = await getStorageObject(track.imageKey);
+    mapPhotoAttachment = await vkUploadWallPhoto(
+      accessToken,
+      target.vkGroupId,
+      mapPhoto,
+      { filename: 'track-map.png', contentType: 'image/png' }
+    );
+  }
+
+  let trackDocAttachment =
+    track?.gpxKey && publication?.vkTrackDocStorageKey === track.gpxKey
+      ? (publication.vkTrackDocAttachment ?? null)
+      : null;
+
+  if (track?.gpxKey && !trackDocAttachment) {
+    const gpx = await getStorageObject(track.gpxKey);
+    const fileName = track.fileName || 'track.gpx';
+
+    trackDocAttachment = await vkUploadWallDocument(
+      accessToken,
+      target.vkGroupId,
+      gpx,
+      fileName,
+      fileName
+    );
+  }
+
+  const attachments = [
+    photoAttachment,
+    ...(mapPhotoAttachment ? [mapPhotoAttachment] : []),
+    ...(trackDocAttachment ? [trackDocAttachment] : []),
+  ].join(',');
   let postId = publication?.vkPostId ?? null;
 
   if (postId) {
@@ -201,14 +248,14 @@ async function upsertVkPublication(
       target.vkGroupId,
       postId,
       message,
-      photoAttachment
+      attachments
     );
   } else {
     postId = await vkWallPost(
       accessToken,
       target.vkGroupId,
       message,
-      photoAttachment,
+      attachments,
       postGuid(job)
     );
   }
@@ -221,6 +268,10 @@ async function upsertVkPublication(
         vkPostId: postId,
         vkPhotoAttachment: photoAttachment,
         vkPhotoStorageKey: photoStorageKey,
+        vkMapPhotoAttachment: mapPhotoAttachment,
+        vkMapPhotoStorageKey: track?.imageKey ?? null,
+        vkTrackDocAttachment: trackDocAttachment,
+        vkTrackDocStorageKey: track?.gpxKey ?? null,
         lastSyncedAt: new Date(),
       },
     },
