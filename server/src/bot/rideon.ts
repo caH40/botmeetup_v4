@@ -38,6 +38,7 @@ import {
   checkCommunityDiscussionLink,
 } from '../services/communityAccess.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
+import { enqueueTelegramRepostForAnnouncement } from '../services/telegramRepost.js';
 import { createTrackFromGpx, promoteTrackMedia } from '../services/track.js';
 import { SharedQuotaExceededError } from '../services/sharedQuota.js';
 import {
@@ -1687,6 +1688,7 @@ async function saveEditedAnnouncement(args: {
   }
 
   await enqueueVkSyncForAnnouncement(existing._id, 'upsert');
+  await enqueueTelegramRepostForAnnouncement(existing._id, 'upsert');
 
   return null;
 }
@@ -1867,6 +1869,7 @@ async function handlePublish(ctx: Context): Promise<string | null> {
 
   if (publishedAnnouncementId) {
     await enqueueVkSyncForAnnouncement(publishedAnnouncementId, 'upsert');
+    await enqueueTelegramRepostForAnnouncement(publishedAnnouncementId, 'upsert');
   }
 
   await deleteStorageObject(photoKey).catch((error: unknown) =>

@@ -761,3 +761,19 @@ button:disabled {
   background: rgba(142, 142, 147, 0.15);
   color: var(--hint);
 }
+
+.repost-refresh-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+
+.repost-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.repost-add-actions .secondary-button {
+  flex: 1 1 150px;
+}

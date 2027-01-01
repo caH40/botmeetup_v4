@@ -25,7 +25,7 @@ function isMessageNotModified(error: unknown): boolean {
 
 export async function updateAnnouncementChannelCaption(
   announcementId: Types.ObjectId | string
-): Promise<void> {
+): Promise<boolean> {
   const announcement = await AnnouncementModel.findById(announcementId).lean<AnnouncementLean>();
 
   if (
@@ -34,13 +34,13 @@ export async function updateAnnouncementChannelCaption(
       announcement.status !== 'finished' &&
       announcement.status !== 'cancelled')
   ) {
-    return;
+    return false;
   }
 
   const community = await CommunityModel.findById(announcement.communityId).lean<CommunityLean>();
 
   if (!community) {
-    return;
+    return false;
   }
 
   const caption = await getAnnouncementCaption(announcement);
@@ -55,9 +55,10 @@ export async function updateAnnouncementChannelCaption(
         { parse_mode: 'HTML' }
       )
     );
+    return true;
   } catch (error) {
     if (isMessageNotModified(error)) {
-      return;
+      return false;
     }
 
     throw error;

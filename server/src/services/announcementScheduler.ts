@@ -7,6 +7,7 @@ import { PlaceModel, type Place } from '../models/Place.js';
 import type { AnnouncementLean } from './announcementViews.js';
 import { updateAnnouncementChannelCaption } from './announcementUpdates.js';
 import { getCommunityKeys } from './communityKeys.js';
+import { enqueueTelegramRepostForAnnouncement } from './telegramRepost.js';
 import { describeTelegramError, withTelegramRetry } from '../utils/telegramError.js';
 import {
   buildWeatherSnapshot,
@@ -95,7 +96,16 @@ async function updateCaptions(): Promise<void> {
 
   for (const announcement of announcements) {
     try {
-      await updateAnnouncementChannelCaption(announcement._id);
+      const captionChanged = await updateAnnouncementChannelCaption(
+        announcement._id
+      );
+
+      if (captionChanged) {
+        await enqueueTelegramRepostForAnnouncement(
+          announcement._id,
+          'upsert'
+        );
+      }
     } catch (error) {
       logError('Не удалось обновить подпись канала:', error);
     }

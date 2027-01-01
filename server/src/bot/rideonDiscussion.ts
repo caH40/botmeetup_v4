@@ -11,6 +11,7 @@ import { TrackModel } from '../models/Track.js';
 import type { AnnouncementLean } from '../services/announcementViews.js';
 import { updateAnnouncementChannelCaption } from '../services/announcementUpdates.js';
 import { getCommunityKeys } from '../services/communityKeys.js';
+import { enqueueTelegramRepostForAnnouncement } from '../services/telegramRepost.js';
 import type { WeatherForCaption } from '../services/announcementCaption.js';
 import { buildWeatherMessageText } from '../services/weatherMessage.js';
 import { buildTrackPhotoCaption } from '../services/trackCaption.js';
@@ -378,7 +379,13 @@ async function handlePollAnswer(ctx: Context): Promise<void> {
   }
 
   try {
-    await updateAnnouncementChannelCaption(announcement._id);
+    const captionChanged = await updateAnnouncementChannelCaption(
+      announcement._id
+    );
+
+    if (captionChanged) {
+      await enqueueTelegramRepostForAnnouncement(announcement._id, 'upsert');
+    }
   } catch (error) {
     logError('Не удалось обновить подпись после голосования:', error);
   }

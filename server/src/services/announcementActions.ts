@@ -10,6 +10,7 @@ import { describeTelegramError, withTelegramRetry } from '../utils/telegramError
 import { editTelegramPhoto } from '../utils/telegramPhoto.js';
 import { getAnnouncementCaption, type AnnouncementLean } from './announcementViews.js';
 import { withCancelledRibbon } from './cancelledAnnouncementPhoto.js';
+import { enqueueTelegramRepostForAnnouncement } from './telegramRepost.js';
 import {
   deleteStorageObject,
   getStorageObject,
@@ -127,6 +128,7 @@ export async function cancelAnnouncementRecord(
   }
 
   await enqueueVkSyncForAnnouncement(updated._id, 'upsert');
+  await enqueueTelegramRepostForAnnouncement(updated._id, 'upsert');
 
   return updated;
 }
@@ -232,6 +234,7 @@ export async function deleteAnnouncementRecord(
   }
 
   await enqueueVkSyncForAnnouncement(updated._id, 'delete');
+  await enqueueTelegramRepostForAnnouncement(updated._id, 'delete');
 
   return { announcement: updated, failures };
 }

@@ -46,7 +46,31 @@ export const ru = {
     settingsHint:
       '\n\nОткройте настройки, чтобы указать город, таймзону и ключи.\n\nРепосты в соцсети — /repost.',
     repostsHeader: 'Ваши сообщества:\n',
-    repostsHint: '\n\nОткройте страницу репостов, чтобы подключить VK.',
+    repostsHint: '\n\nОткройте страницу репостов, чтобы настроить VK и Telegram.',
+    repostTelegramChannelPrompt: (title: string): string =>
+      `Добавление Telegram-канала для сообщества «${title}».\n\nДобавьте бота администратором в нужный канал с правом публикации, затем нажмите «Выбрать канал».`,
+    repostTelegramGroupPrompt: (title: string): string =>
+      `Добавление Telegram-группы для сообщества «${title}».\n\nДобавьте бота администратором в нужную группу, затем нажмите «Выбрать группу».`,
+    repostTelegramChooseChannelButton: 'Выбрать канал',
+    repostTelegramChooseGroupButton: 'Выбрать группу',
+    repostTelegramTargetAdded: (title: string): string =>
+      `Telegram-направление «${title}» добавлено. Нажмите «Открыть репосты», чтобы увидеть его в списке.`,
+    repostTelegramExpired:
+      'Запрос устарел. Откройте /repost и заново нажмите кнопку добавления Telegram-канала или группы.',
+    repostTelegramWrongType:
+      'Выбран неподходящий тип чата. Начните добавление заново из /repost.',
+    repostTelegramBotNotAdmin:
+      'Бот не администратор выбранного канала или группы. Добавьте его администратором с правом публикации и попробуйте снова.',
+    repostTelegramUserNotAdmin:
+      'Вы должны быть администратором выбранного канала или группы.',
+    repostTelegramSelfTarget:
+      'Исходный канал сообщества или его группа обсуждения не могут быть целью репоста.',
+    repostTelegramChatUnavailable:
+      'Не удалось получить доступ к выбранному чату. Проверьте, что бот добавлен в него администратором.',
+    repostTelegramCommunityUnavailable:
+      'Сообщество не найдено или больше недоступно.',
+    repostTelegramUnknownError:
+      'Не удалось добавить Telegram-канал или группу. Попробуйте ещё раз.',
     openRepostsButton: 'Открыть репосты',
     openSettingsButton: 'Открыть настройки',
     privateChatOnly: 'Команды работают только в личном чате с ботом.',

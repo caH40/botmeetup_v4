@@ -29,12 +29,13 @@ export type CommunityKeys = {
 
 export type RepostDestination = {
   id: string;
-  provider: 'vk';
+  provider: 'vk' | 'telegram';
   name: string;
   externalId: number;
   enabled: boolean;
   needsReconnect: boolean;
   lastError: string | null;
+  chatType?: 'channel' | 'group' | 'supergroup';
 };
 
 export type RepostCommunity = {
@@ -44,6 +45,7 @@ export type RepostCommunity = {
   destinations: RepostDestination[];
   providers: {
     vk: { configured: boolean };
+    telegram: { configured: boolean };
   };
 };
 
@@ -256,6 +258,19 @@ export async function getRepostCommunities(): Promise<RepostCommunity[]> {
   );
 
   return data.communities;
+}
+
+export async function requestTelegramTargetConnect(
+  communityId: string,
+  kind: 'channel' | 'group'
+): Promise<void> {
+  await request<{ ok: boolean }>(
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}/telegram/connect`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ kind }),
+    }
+  );
 }
 
 export async function getRepostCommunity(

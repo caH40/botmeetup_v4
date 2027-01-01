@@ -3,8 +3,14 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 
 import { CommunityModel } from '../../models/Community.js';
+import { TelegramTargetModel } from '../../models/TelegramTarget.js';
 import { VkTargetModel, type VkTarget } from '../../models/VkTarget.js';
 import { repostCommunityDto } from '../../services/repostDestinations.js';
+import {
+  disconnectTelegramTarget,
+  requestTelegramTargetConnect,
+  setTelegramTargetEnabled,
+} from '../../services/telegramTargets.js';
 import {
   createVkAuthorizationUrl,
   isVkOAuthConfigured,
@@ -85,6 +91,41 @@ repostsRouter.post('/community/:id/vk/connect', async (req, res) => {
   res.json({ authUrl });
 });
 
+const telegramConnectSchema = z.object({
+  kind: z.enum(['channel', 'group']),
+});
+
+repostsRouter.post('/community/:id/telegram/connect', async (req, res) => {
+  const user = requireTelegramUser(req);
+  const parsedBody = telegramConnectSchema.safeParse(req.body);
+
+  if (!parsedBody.success) {
+    throw new HttpError(400, 'Некорректный тип Telegram-чата');
+  }
+
+  const community = await getOwnedCommunity(String(req.params.id ?? ''), user.id);
+
+  try {
+    await requestTelegramTargetConnect({
+      communityId: community._id,
+      communityTitle: community.title,
+      telegramUserId: user.id,
+      kind: parsedBody.data.kind,
+    });
+  } catch (error) {
+    console.error(
+      'Не удалось запросить выбор Telegram-чата:',
+      error instanceof Error ? error.message : 'unknown'
+    );
+    throw new HttpError(
+      502,
+      'Не удалось отправить сообщение в чат с ботом. Попробуйте позже.'
+    );
+  }
+
+  res.json({ ok: true });
+});
+
 const updateDestinationSchema = z.object({
   enabled: z.boolean(),
 });
@@ -109,20 +150,35 @@ repostsRouter.patch(
       throw new HttpError(404, 'Направление репоста не найдено');
     }
 
-    const target = await VkTargetModel.findOne({
+    const vkTarget = await VkTargetModel.findOne({
       _id: targetId,
       communityId: community._id,
     }).lean<VkTargetLean>();
 
-    if (!target) {
+    if (vkTarget) {
+      if (parsedBody.data.enabled && vkTarget.needsReconnect) {
+        throw new HttpError(409, 'Требуется переподключить VK');
+      }
+
+      await setVkSyncEnabled(targetId, community._id, parsedBody.data.enabled);
+      res.json({ community: await repostCommunityDto(community) });
+      return;
+    }
+
+    const telegramTarget = await TelegramTargetModel.findOne({
+      _id: targetId,
+      communityId: community._id,
+    }).lean();
+
+    if (!telegramTarget) {
       throw new HttpError(404, 'Направление репоста не найдено');
     }
 
-    if (parsedBody.data.enabled && target.needsReconnect) {
-      throw new HttpError(409, 'Требуется переподключить VK');
-    }
-
-    await setVkSyncEnabled(targetId, community._id, parsedBody.data.enabled);
+    await setTelegramTargetEnabled(
+      targetId,
+      community._id,
+      parsedBody.data.enabled
+    );
     res.json({ community: await repostCommunityDto(community) });
   }
 );
@@ -141,10 +197,17 @@ repostsRouter.delete(
       throw new HttpError(404, 'Направление репоста не найдено');
     }
 
-    const target = await disconnectVkTarget(targetId, community._id);
+    const vkTarget = await disconnectVkTarget(targetId, community._id);
 
-    if (!target) {
-      throw new HttpError(404, 'Направление репоста не найдено');
+    if (!vkTarget) {
+      const telegramTarget = await disconnectTelegramTarget(
+        targetId,
+        community._id
+      );
+
+      if (!telegramTarget) {
+        throw new HttpError(404, 'Направление репоста не найдено');
+      }
     }
 
     res.json({ community: await repostCommunityDto(community) });

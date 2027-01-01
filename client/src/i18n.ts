@@ -101,6 +101,25 @@ export const ui = {
     vkOpening: 'Подготавливаем переход в VK…',
     vkOpenHint:
       'Откроется страница VK ID. Войдите под администратором сообщества и подтвердите доступ, затем вернитесь сюда и нажмите «Проверить статус».',
+    telegramSection: 'Публикация в Telegram',
+    telegramHint:
+      'Бот должен быть администратором в выбранном канале или группе. Новые объявления, правки, отмена, удаление и обновления подписи будут повторяться в подключённых чатах. В подписи будет ссылка на первоисточник. Опросы, погода и сообщения с треком пока не копируются. Уже опубликованные до подключения объявления не копируются.',
+    telegramNotConfigured:
+      'Telegram-репосты сейчас недоступны: бот не настроен на сервере.',
+    telegramNotConnected: 'Telegram-каналы и группы ещё не подключены.',
+    telegramConnected: 'Подключённые Telegram-каналы и группы',
+    telegramChannel: 'Канал',
+    telegramGroup: 'Группа',
+    telegramEnableLabel: 'Публиковать новые и изменённые объявления в Telegram',
+    telegramLastError: (message: string): string =>
+      `Последняя ошибка Telegram: ${message}`,
+    telegramDisconnectConfirm: (name: string): string =>
+      `Отключить репосты в «${name}»? Уже опубликованные сообщения останутся.`,
+    telegramAddChannelButton: 'Добавить канал',
+    telegramAddGroupButton: 'Добавить группу',
+    telegramRequestSending: 'Отправляем запрос в чат с ботом…',
+    telegramRequestSent:
+      'Бот отправил в личный чат кнопку выбора чата. Перейдите в чат с ботом, нажмите её и выберите канал или группу, затем нажмите «Проверить статус».',
     sharedQuotaHint: (
       openWeather: number,
       geocoder: number,

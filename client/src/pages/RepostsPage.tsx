@@ -5,8 +5,10 @@ import {
   getRepostCommunities,
   getRepostCommunity,
   getVkConnectUrl,
+  requestTelegramTargetConnect,
   setRepostDestinationEnabled,
   type RepostCommunity,
+  type RepostDestination,
 } from '../api/client';
 import { ui } from '../i18n';
 import { getErrorMessage } from '../utils/errors';
@@ -24,7 +26,7 @@ export default function RepostsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [vkGroupInput, setVkGroupInput] = useState('');
-  const [vkBusy, setVkBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     getWebApp()?.MainButton?.hide();
@@ -104,7 +106,7 @@ export default function RepostsPage() {
   };
 
   const startVkConnect = async (): Promise<void> => {
-    if (!selected || vkBusy) {
+    if (!selected || busy) {
       return;
     }
 
@@ -115,7 +117,7 @@ export default function RepostsPage() {
       return;
     }
 
-    setVkBusy('connect');
+    setBusy('connect');
     setError(null);
     setNotice(null);
 
@@ -133,7 +135,28 @@ export default function RepostsPage() {
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
-      setVkBusy(null);
+      setBusy(null);
+    }
+  };
+
+  const startTelegramConnect = async (
+    kind: 'channel' | 'group'
+  ): Promise<void> => {
+    if (!selected || busy) {
+      return;
+    }
+
+    setBusy(`telegram-connect:${kind}`);
+    setError(null);
+    setNotice(null);
+
+    try {
+      await requestTelegramTargetConnect(selected.id, kind);
+      setNotice(ui.settings.telegramRequestSent);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -141,11 +164,11 @@ export default function RepostsPage() {
     targetId: string,
     currentlyEnabled: boolean
   ): Promise<void> => {
-    if (!selected || vkBusy) {
+    if (!selected || busy) {
       return;
     }
 
-    setVkBusy(`toggle:${targetId}`);
+    setBusy(`toggle:${targetId}`);
     setError(null);
     setNotice(null);
 
@@ -160,23 +183,29 @@ export default function RepostsPage() {
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
-      setVkBusy(null);
+      setBusy(null);
     }
   };
 
   const disconnectDestination = async (
     targetId: string,
-    name: string
+    name: string,
+    provider: RepostDestination['provider']
   ): Promise<void> => {
-    if (!selected || vkBusy) {
+    if (!selected || busy) {
       return;
     }
 
-    if (!window.confirm(ui.settings.vkDisconnectConfirm(name))) {
+    const confirmMessage =
+      provider === 'telegram'
+        ? ui.settings.telegramDisconnectConfirm(name)
+        : ui.settings.vkDisconnectConfirm(name);
+
+    if (!window.confirm(confirmMessage)) {
       return;
     }
 
-    setVkBusy(`disconnect:${targetId}`);
+    setBusy(`disconnect:${targetId}`);
     setError(null);
     setNotice(null);
 
@@ -187,16 +216,16 @@ export default function RepostsPage() {
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
-      setVkBusy(null);
+      setBusy(null);
     }
   };
 
   const refreshStatus = async (): Promise<void> => {
-    if (!selected || vkBusy) {
+    if (!selected || busy) {
       return;
     }
 
-    setVkBusy('refresh');
+    setBusy('refresh');
     setError(null);
     setNotice(null);
 
@@ -208,7 +237,7 @@ export default function RepostsPage() {
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
-      setVkBusy(null);
+      setBusy(null);
     }
   };
 
@@ -219,6 +248,87 @@ export default function RepostsPage() {
       </div>
     );
   }
+
+  const vkDestinations =
+    selected?.destinations.filter((destination) => destination.provider === 'vk') ?? [];
+  const telegramDestinations =
+    selected?.destinations.filter((destination) => destination.provider === 'telegram') ?? [];
+
+  const renderDestination = (destination: RepostDestination) => {
+    const isTelegram = destination.provider === 'telegram';
+    const name = destination.name;
+
+    return (
+      <div className="vk-target" key={destination.id}>
+        <div className="field">
+          <span className="field-label">{name}</span>
+          <span
+            className={
+              destination.needsReconnect
+                ? 'badge badge-warn'
+                : destination.enabled
+                  ? 'badge badge-ok'
+                  : 'badge badge-muted'
+            }
+          >
+            {destination.needsReconnect
+              ? ui.settings.vkNeedsReconnect
+              : destination.enabled
+                ? ui.settings.vkEnabled
+                : ui.settings.vkDisabled}
+          </span>
+          {isTelegram && destination.chatType && (
+            <span className="hint">
+              {destination.chatType === 'channel'
+                ? ui.settings.telegramChannel
+                : ui.settings.telegramGroup}
+            </span>
+          )}
+          {destination.lastError && (
+            <span className="hint">
+              {isTelegram
+                ? ui.settings.telegramLastError(destination.lastError)
+                : ui.settings.vkLastError(destination.lastError)}
+            </span>
+          )}
+        </div>
+
+        <label className="activity-type-option">
+          <input
+            type="checkbox"
+            checked={destination.enabled}
+            disabled={
+              busy !== null ||
+              (destination.needsReconnect && !destination.enabled)
+            }
+            onChange={() => {
+              void toggleDestination(destination.id, destination.enabled);
+            }}
+          />
+          <span>
+            {isTelegram
+              ? ui.settings.telegramEnableLabel
+              : ui.settings.vkEnableLabel}
+          </span>
+        </label>
+
+        <button
+          type="button"
+          className="link-button link-button-danger"
+          onClick={() => {
+            void disconnectDestination(
+              destination.id,
+              name,
+              destination.provider
+            );
+          }}
+          disabled={busy !== null}
+        >
+          {ui.settings.vkDisconnectButton}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="page settings-page app-page">
@@ -275,132 +385,128 @@ export default function RepostsPage() {
       )}
 
       {selected && (
-        <section className="settings-section">
-          <h2>{ui.settings.vkSection}</h2>
-          <p className="hint">{ui.settings.vkHint}</p>
+        <>
+          <div className="repost-refresh-row">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                void refreshStatus();
+              }}
+              disabled={busy !== null}
+            >
+              {busy === 'refresh'
+                ? ui.common.loading
+                : ui.settings.vkCheckStatus}
+            </button>
+          </div>
 
-          {!selected.providers.vk.configured ? (
-            <p className="message message-warning">
-              {ui.settings.vkNotConfigured}
-            </p>
-          ) : (
-            <>
-              {selected.destinations.length === 0 ? (
-                <p className="hint">{ui.settings.vkNotConnected}</p>
-              ) : (
-                <>
-                  <span className="field-label">
-                    {ui.settings.vkConnectedGroup}
-                  </span>
-                  {selected.destinations.map((destination) => {
-                    const name = destination.name;
+          <section className="settings-section">
+            <h2>{ui.settings.telegramSection}</h2>
+            <p className="hint">{ui.settings.telegramHint}</p>
 
-                    return (
-                      <div className="vk-target" key={destination.id}>
-                        <div className="field">
-                          <span className="field-label">{name}</span>
-                          <span
-                            className={
-                              destination.needsReconnect
-                                ? 'badge badge-warn'
-                                : destination.enabled
-                                  ? 'badge badge-ok'
-                                  : 'badge badge-muted'
-                            }
-                          >
-                            {destination.needsReconnect
-                              ? ui.settings.vkNeedsReconnect
-                              : destination.enabled
-                                ? ui.settings.vkEnabled
-                                : ui.settings.vkDisabled}
-                          </span>
-                          {destination.lastError && (
-                            <span className="hint">
-                              {ui.settings.vkLastError(destination.lastError)}
-                            </span>
-                          )}
-                        </div>
+            {!selected.providers.telegram.configured ? (
+              <p className="message message-warning">
+                {ui.settings.telegramNotConfigured}
+              </p>
+            ) : (
+              <>
+                {telegramDestinations.length === 0 ? (
+                  <p className="hint">{ui.settings.telegramNotConnected}</p>
+                ) : (
+                  <>
+                    <span className="field-label">
+                      {ui.settings.telegramConnected}
+                    </span>
+                    {telegramDestinations.map(renderDestination)}
+                  </>
+                )}
 
-                        <label className="activity-type-option">
-                          <input
-                            type="checkbox"
-                            checked={destination.enabled}
-                            disabled={
-                              vkBusy !== null ||
-                              (destination.needsReconnect && !destination.enabled)
-                            }
-                            onChange={() => {
-                              void toggleDestination(
-                                destination.id,
-                                destination.enabled
-                              );
-                            }}
-                          />
-                          <span>{ui.settings.vkEnableLabel}</span>
-                        </label>
+                <div className="repost-add-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      void startTelegramConnect('channel');
+                    }}
+                    disabled={busy !== null}
+                  >
+                    {busy === 'telegram-connect:channel'
+                      ? ui.settings.telegramRequestSending
+                      : ui.settings.telegramAddChannelButton}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      void startTelegramConnect('group');
+                    }}
+                    disabled={busy !== null}
+                  >
+                    {busy === 'telegram-connect:group'
+                      ? ui.settings.telegramRequestSending
+                      : ui.settings.telegramAddGroupButton}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
 
-                        <button
-                          type="button"
-                          className="link-button link-button-danger"
-                          onClick={() => {
-                            void disconnectDestination(destination.id, name);
-                          }}
-                          disabled={vkBusy !== null}
-                        >
-                          {ui.settings.vkDisconnectButton}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
+          <section className="settings-section">
+            <h2>{ui.settings.vkSection}</h2>
+            <p className="hint">{ui.settings.vkHint}</p>
 
-              <div className="field">
-                <label className="field-label" htmlFor="vk-group-input">
-                  {ui.settings.vkGroupLabel}
-                </label>
-                <input
-                  id="vk-group-input"
-                  className="text-input"
-                  type="text"
-                  value={vkGroupInput}
-                  onChange={(event) => setVkGroupInput(event.target.value)}
-                  placeholder={ui.settings.vkGroupPlaceholder}
-                  autoComplete="off"
-                />
-                <span className="hint">{ui.settings.vkGroupHint}</span>
-              </div>
+            {!selected.providers.vk.configured ? (
+              <p className="message message-warning">
+                {ui.settings.vkNotConfigured}
+              </p>
+            ) : (
+              <>
+                {vkDestinations.length === 0 ? (
+                  <p className="hint">{ui.settings.vkNotConnected}</p>
+                ) : (
+                  <>
+                    <span className="field-label">
+                      {ui.settings.vkConnectedGroup}
+                    </span>
+                    {vkDestinations.map(renderDestination)}
+                  </>
+                )}
 
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => {
-                  void startVkConnect();
-                }}
-                disabled={vkBusy !== null || !vkGroupInput.trim()}
-              >
-                {vkBusy === 'connect'
-                  ? ui.settings.vkOpening
-                  : selected.destinations.length
-                    ? ui.settings.vkAddButton
-                    : ui.settings.vkConnectButton}
-              </button>
+                <div className="field">
+                  <label className="field-label" htmlFor="vk-group-input">
+                    {ui.settings.vkGroupLabel}
+                  </label>
+                  <input
+                    id="vk-group-input"
+                    className="text-input"
+                    type="text"
+                    value={vkGroupInput}
+                    onChange={(event) => setVkGroupInput(event.target.value)}
+                    placeholder={ui.settings.vkGroupPlaceholder}
+                    autoComplete="off"
+                  />
+                  <span className="hint">{ui.settings.vkGroupHint}</span>
+                </div>
 
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  void refreshStatus();
-                }}
-                disabled={vkBusy !== null}
-              >
-                {vkBusy === 'refresh'
-                  ? ui.common.loading
-                  : ui.settings.vkCheckStatus}
-              </button>
-            </>
-          )}
-        </section>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => {
+                    void startVkConnect();
+                  }}
+                  disabled={busy !== null || !vkGroupInput.trim()}
+                >
+                  {busy === 'connect'
+                    ? ui.settings.vkOpening
+                    : vkDestinations.length
+                      ? ui.settings.vkAddButton
+                      : ui.settings.vkConnectButton}
+                </button>
+              </>
+            )}
+          </section>
+        </>
       )}
     </div>
   );
