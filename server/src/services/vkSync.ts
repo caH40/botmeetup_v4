@@ -180,6 +180,7 @@ async function upsertVkPublication(
     cancelled: announcement.status === 'cancelled',
     startPlace,
     trackUrl,
+    weather: announcement.weather,
     telegramPostUrl: channelUsername
       ? `https://t.me/${encodeURIComponent(channelUsername)}/${announcement.channelMessageId}`
       : null,
