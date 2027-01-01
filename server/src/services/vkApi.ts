@@ -4,6 +4,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 
 import { env } from '../config/env.js';
 import { normalizeProxyUrl } from '../utils/proxy.js';
+import { parseVkUploadServerError } from './vkUploadError.js';
 
 const NON_RETRYABLE_CODES = new Set([
   2, 3, 4, 5, 7, 14, 15, 17, 27, 100, 104, 210, 214, 222, 224, 260, 13000,
@@ -63,6 +64,30 @@ type VkApiResponse<T> = {
 
 function isRetryableVkCode(code: number): boolean {
   return !NON_RETRYABLE_CODES.has(code);
+}
+
+function createVkUploadError(
+  status: number,
+  data: unknown,
+  attachment: string
+): VkApiError {
+  const vkError = parseVkUploadServerError(data);
+
+  if (vkError) {
+    return new VkApiError(
+      vkError.code,
+      `VK не принял загружаемый ${attachment}: ${vkError.message}`,
+      vkError.code === 0
+        ? status === 429 || status >= 500
+        : isRetryableVkCode(vkError.code)
+    );
+  }
+
+  return new VkApiError(
+    status >= 400 ? status : 0,
+    `Не удалось загрузить ${attachment} в VK`,
+    status === 429 || status >= 500
+  );
 }
 
 export async function vkCall<T>(
@@ -238,17 +263,18 @@ export async function vkUploadWallPhoto(
     uploaded.server === undefined ||
     !uploaded.hash
   ) {
+    const uploadError = createVkUploadError(
+      uploadResponse.status,
+      uploaded,
+      'фото'
+    );
     console.error(
       'VK не принял загружаемое фото:',
       uploadResponse.status,
       uploadResponse.headers['content-type'],
-      uploaded && typeof uploaded === 'object' ? Object.keys(uploaded) : typeof uploaded
+      uploadError.message
     );
-    throw new VkApiError(
-      uploadResponse.status,
-      'Не удалось загрузить фото в VK',
-      uploadResponse.status === 429 || uploadResponse.status >= 500
-    );
+    throw uploadError;
   }
 
   const saved = await vkCall<VkSavedPhoto[]>(
@@ -327,17 +353,18 @@ export async function vkUploadWallDocument(
   const uploaded = uploadResponse.data;
 
   if (uploadResponse.status >= 400 || !uploaded?.file) {
+    const uploadError = createVkUploadError(
+      uploadResponse.status,
+      uploaded,
+      'документ'
+    );
     console.error(
       'VK не принял загружаемый документ:',
       uploadResponse.status,
       uploadResponse.headers['content-type'],
-      uploaded && typeof uploaded === 'object' ? Object.keys(uploaded) : typeof uploaded
+      uploadError.message
     );
-    throw new VkApiError(
-      uploadResponse.status,
-      'Не удалось загрузить документ в VK',
-      uploadResponse.status === 429 || uploadResponse.status >= 500
-    );
+    throw uploadError;
   }
 
   const saved = await vkCall<VkDocsSaveResponse>(
