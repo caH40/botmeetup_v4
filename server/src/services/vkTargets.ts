@@ -11,6 +11,7 @@ import {
   vkTokenExpiresAt,
   type VkOAuthTokenResponse,
 } from './vkOAuth.js';
+import { describeVkOAuthError } from './vkOAuthError.js';
 
 export type VkTargetLean = VkTarget & { _id: Types.ObjectId };
 
@@ -84,6 +85,11 @@ export async function getVkAccessToken(target: VkTargetLean): Promise<string> {
 
     return token.access_token;
   } catch (error) {
+    console.error(
+      'Не удалось обновить токен VK:',
+      describeVkOAuthError(error)
+    );
+
     if (isVkOAuthRetryableError(error)) {
       throw error;
     }

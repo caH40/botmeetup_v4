@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { VkOAuthStateModel, type VkOAuthState } from '../models/VkOAuthState.js';
 import { encryptSecret } from '../utils/secrets.js';
 import { vkHttp } from './vkApi.js';
+import { VkOAuthError } from './vkOAuthError.js';
 
 export type VkOAuthTokenResponse = {
   access_token: string;
@@ -15,16 +16,6 @@ export type VkOAuthTokenResponse = {
   scope?: string;
   state?: string;
 };
-
-export class VkOAuthError extends Error {
-  readonly retryable: boolean;
-
-  constructor(message: string, retryable: boolean) {
-    super(message);
-    this.name = 'VkOAuthError';
-    this.retryable = retryable;
-  }
-}
 
 type VkOAuthStateLean = VkOAuthState & { _id: Types.ObjectId };
 
@@ -140,9 +131,14 @@ async function requestVkTokens(
     (typeof data?.error_description === 'string' && data.error_description) ||
     (typeof data?.error === 'string' && data.error) ||
     `VK ID вернул ошибку (HTTP ${response.status})`;
+  const providerCode =
+    typeof data?.error === 'string' && data.error ? data.error : null;
   const retryable = response.status === 429 || response.status >= 500;
 
-  throw new VkOAuthError(description, retryable);
+  throw new VkOAuthError(description, retryable, {
+    providerCode,
+    httpStatus: response.status,
+  });
 }
 
 function withServiceToken(params: Record<string, string>): Record<string, string> {
