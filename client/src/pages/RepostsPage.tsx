@@ -160,6 +160,38 @@ export default function RepostsPage() {
     }
   };
 
+  const reconnectVk = async (
+    destination: RepostDestination
+  ): Promise<void> => {
+    if (!selected || busy || destination.provider !== 'vk') {
+      return;
+    }
+
+    setBusy(`vk-reconnect:${destination.id}`);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const url = await getVkConnectUrl(
+        selected.id,
+        String(destination.externalId)
+      );
+      const webApp = getWebApp();
+
+      if (webApp) {
+        webApp.openLink(url);
+      } else {
+        window.location.assign(url);
+      }
+
+      setNotice(ui.settings.vkOpenHint);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const toggleDestination = async (
     targetId: string,
     currentlyEnabled: boolean
@@ -312,20 +344,37 @@ export default function RepostsPage() {
           </span>
         </label>
 
-        <button
-          type="button"
-          className="link-button link-button-danger"
-          onClick={() => {
-            void disconnectDestination(
-              destination.id,
-              name,
-              destination.provider
-            );
-          }}
-          disabled={busy !== null}
-        >
-          {ui.settings.vkDisconnectButton}
-        </button>
+        <div className="repost-destination-actions">
+          {destination.provider === 'vk' && destination.needsReconnect && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                void reconnectVk(destination);
+              }}
+              disabled={busy !== null}
+            >
+              {busy === `vk-reconnect:${destination.id}`
+                ? ui.settings.vkOpening
+                : ui.settings.vkReconnectButton}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="link-button link-button-danger"
+            onClick={() => {
+              void disconnectDestination(
+                destination.id,
+                name,
+                destination.provider
+              );
+            }}
+            disabled={busy !== null}
+          >
+            {ui.settings.vkDisconnectButton}
+          </button>
+        </div>
       </div>
     );
   };

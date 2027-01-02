@@ -95,6 +95,7 @@ export const ui = {
     vkConnectButton: 'Подключить VK',
     vkAddButton: 'Подключить ещё VK-сообщество',
     vkDisconnectButton: 'Отсоединить',
+    vkReconnectButton: 'Переподключить VK',
     vkDisconnectConfirm: (name: string): string =>
       `Отсоединить сообщество «${name}» от синхронизации? Уже опубликованные в VK записи останутся.`,
     vkCheckStatus: 'Проверить статус',

@@ -777,3 +777,10 @@ button:disabled {
 .repost-add-actions .secondary-button {
   flex: 1 1 150px;
 }
+
+.repost-destination-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
