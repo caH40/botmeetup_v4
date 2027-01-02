@@ -20,6 +20,7 @@ const vkTargetSchema = new Schema(
     enabled: { type: Boolean, default: true },
     needsReconnect: { type: Boolean, default: false },
     lastError: { type: String, default: null },
+    lastNotifiedError: { type: String, default: null },
     connectedAt: { type: Date, default: null },
   },
   { timestamps: true }

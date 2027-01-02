@@ -20,6 +20,7 @@ import {
   buildTelegramSourceUrl,
   SOURCE_LINK_LABEL,
 } from './telegramRepostCaption.js';
+import { notifyTelegramRepostError } from './repostErrorNotifications.js';
 
 const WORKER_INTERVAL_MS = 5_000;
 const JOBS_PER_TICK = 10;
@@ -330,6 +331,10 @@ async function handleTelegramJobError(
     { _id: target._id },
     { $set: { lastError: message } }
   );
+
+  if (!canRetry) {
+    await notifyTelegramRepostError(target._id, message);
+  }
 }
 
 async function processTelegramJob(job: TelegramRepostJobLean): Promise<void> {
@@ -353,7 +358,7 @@ async function processTelegramJob(job: TelegramRepostJobLean): Promise<void> {
     );
     await TelegramTargetModel.updateOne(
       { _id: target._id },
-      { $set: { lastError: null } }
+      { $set: { lastError: null, lastNotifiedError: null } }
     );
   } catch (error) {
     await handleTelegramJobError(job, target, error);

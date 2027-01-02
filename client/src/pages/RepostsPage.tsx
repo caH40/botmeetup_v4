@@ -7,6 +7,7 @@ import {
   getVkConnectUrl,
   requestTelegramTargetConnect,
   setRepostDestinationEnabled,
+  setRepostErrorNotifications,
   type RepostCommunity,
   type RepostDestination,
 } from '../api/client';
@@ -273,6 +274,31 @@ export default function RepostsPage() {
     }
   };
 
+  const toggleErrorNotifications = async (
+    currentlyEnabled: boolean
+  ): Promise<void> => {
+    if (!selected || busy) {
+      return;
+    }
+
+    setBusy('repost-notifications');
+    setError(null);
+    setNotice(null);
+
+    try {
+      const updated = await setRepostErrorNotifications(
+        selected.id,
+        !currentlyEnabled
+      );
+      applyUpdated(updated);
+      setNotice(ui.settings.saved);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (loading || loadingDetails) {
     return (
       <div className="screen screen-centered">
@@ -449,6 +475,26 @@ export default function RepostsPage() {
                 : ui.settings.vkCheckStatus}
             </button>
           </div>
+
+          <section className="settings-section">
+            <h2>{ui.settings.repostErrorNotificationsSection}</h2>
+            <label className="activity-type-option">
+              <input
+                type="checkbox"
+                checked={selected.repostErrorNotifications}
+                disabled={busy !== null}
+                onChange={() => {
+                  void toggleErrorNotifications(
+                    selected.repostErrorNotifications
+                  );
+                }}
+              />
+              <span>{ui.settings.repostErrorNotificationsLabel}</span>
+            </label>
+            <p className="hint">
+              {ui.settings.repostErrorNotificationsHint}
+            </p>
+          </section>
 
           <section className="settings-section">
             <h2>{ui.settings.telegramSection}</h2>

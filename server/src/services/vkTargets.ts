@@ -5,6 +5,7 @@ import { VkPublicationModel } from '../models/VkPublication.js';
 import { VkSyncJobModel } from '../models/VkSyncJob.js';
 import { VkTargetModel, type VkTarget } from '../models/VkTarget.js';
 import { decryptSecret, encryptSecret } from '../utils/secrets.js';
+import { notifyVkRepostError } from './repostErrorNotifications.js';
 import {
   isVkOAuthRetryableError,
   refreshVkOAuthToken,
@@ -26,10 +27,17 @@ export async function markVkTargetNeedsReconnect(
   targetId: Types.ObjectId,
   message: string
 ): Promise<void> {
-  await VkTargetModel.updateOne(
+  const target = await VkTargetModel.findOneAndUpdate(
     { _id: targetId },
-    { $set: { needsReconnect: true, lastError: message.slice(0, 500) } }
-  );
+    { $set: { needsReconnect: true, lastError: message.slice(0, 500) } },
+    { returnDocument: 'after' }
+  )
+    .select('_id')
+    .lean();
+
+  if (target) {
+    await notifyVkRepostError(target._id, message);
+  }
 }
 
 export async function getVkAccessToken(target: VkTargetLean): Promise<string> {
@@ -131,6 +139,7 @@ export async function saveVkConnection(args: {
     enabled: true,
     needsReconnect: false,
     lastError: null,
+    lastNotifiedError: null,
     connectedAt: new Date(),
   };
 

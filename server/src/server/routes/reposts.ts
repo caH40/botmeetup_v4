@@ -7,6 +7,10 @@ import { TelegramTargetModel } from '../../models/TelegramTarget.js';
 import { VkTargetModel, type VkTarget } from '../../models/VkTarget.js';
 import { repostCommunityDto } from '../../services/repostDestinations.js';
 import {
+  notifyTelegramRepostError,
+  notifyVkRepostError,
+} from '../../services/repostErrorNotifications.js';
+import {
   disconnectTelegramTarget,
   requestTelegramTargetConnect,
   setTelegramTargetEnabled,
@@ -54,6 +58,67 @@ repostsRouter.get('/community/:id', async (req, res) => {
 
   res.json({ community: await repostCommunityDto(community) });
 });
+
+const repostErrorNotificationsSchema = z.object({
+  enabled: z.boolean(),
+});
+
+repostsRouter.patch(
+  '/community/:id/error-notifications',
+  async (req, res) => {
+    const user = requireTelegramUser(req);
+    const parsedBody = repostErrorNotificationsSchema.safeParse(req.body);
+
+    if (!parsedBody.success) {
+      throw new HttpError(400, 'Некорректные данные запроса');
+    }
+
+    const community = await getOwnedCommunity(
+      String(req.params.id ?? ''),
+      user.id
+    );
+    const enabled = parsedBody.data.enabled;
+
+    await CommunityModel.updateOne(
+      { _id: community._id, ownerTelegramId: user.id },
+      { $set: { repostErrorNotifications: enabled } }
+    );
+    community.repostErrorNotifications = enabled;
+
+    if (enabled) {
+      const [vkTargets, telegramTargets] = await Promise.all([
+        VkTargetModel.find({
+          communityId: community._id,
+          enabled: true,
+          lastError: { $ne: null },
+        })
+          .select('_id lastError')
+          .lean(),
+        TelegramTargetModel.find({
+          communityId: community._id,
+          enabled: true,
+          lastError: { $ne: null },
+        })
+          .select('_id lastError')
+          .lean(),
+      ]);
+
+      for (const target of vkTargets) {
+        if (target.lastError) {
+          await notifyVkRepostError(target._id, target.lastError);
+        }
+      }
+
+      for (const target of telegramTargets) {
+        if (target.lastError) {
+          await notifyTelegramRepostError(target._id, target.lastError);
+        }
+      }
+    }
+
+    res.json({ community: await repostCommunityDto(community) });
+  }
+);
 
 const vkConnectSchema = z.object({
   group: z.string().trim().min(1).max(300),

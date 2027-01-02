@@ -108,6 +108,7 @@ export async function saveTelegramTarget(args: {
         username: args.username,
         enabled: true,
         lastError: null,
+        lastNotifiedError: null,
         connectedAt: new Date(),
       },
     },
@@ -140,7 +141,7 @@ export async function setTelegramTargetEnabled(
 ): Promise<TelegramTargetLean | null> {
   const target = await TelegramTargetModel.findOneAndUpdate(
     { _id: targetId, communityId },
-    { $set: { enabled } },
+    { $set: enabled ? { enabled, lastNotifiedError: null } : { enabled } },
     { returnDocument: 'after' }
   ).lean<TelegramTargetLean>();
 

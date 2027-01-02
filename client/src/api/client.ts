@@ -43,6 +43,7 @@ export type RepostCommunity = {
   title: string;
   channelUsername: string | null;
   destinations: RepostDestination[];
+  repostErrorNotifications: boolean;
   providers: {
     vk: { configured: boolean };
     telegram: { configured: boolean };
@@ -271,6 +272,21 @@ export async function requestTelegramTargetConnect(
       body: JSON.stringify({ kind }),
     }
   );
+}
+
+export async function setRepostErrorNotifications(
+  communityId: string,
+  enabled: boolean
+): Promise<RepostCommunity> {
+  const data = await request<{ community: RepostCommunity }>(
+    `/api/mini-app/reposts/community/${encodeURIComponent(communityId)}/error-notifications`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }
+  );
+
+  return data.community;
 }
 
 export async function getRepostCommunity(

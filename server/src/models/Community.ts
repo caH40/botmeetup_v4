@@ -35,6 +35,7 @@ const communitySchema = new Schema(
     },
     keys: { type: keysSchema, default: () => ({}) },
     keysUpdatedAt: { type: Date, default: null },
+    repostErrorNotifications: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

@@ -28,6 +28,7 @@ export type RepostCommunityDto = {
   title: string;
   channelUsername: string | null;
   destinations: RepostDestinationDto[];
+  repostErrorNotifications: boolean;
   providers: {
     vk: { configured: boolean };
     telegram: { configured: boolean };
@@ -85,6 +86,7 @@ export async function repostCommunityDto(
       ...vkTargets.map(repostDestinationDto),
       ...telegramTargets.map(telegramDestinationDto),
     ],
+    repostErrorNotifications: community.repostErrorNotifications === true,
     providers: {
       vk: { configured: isVkOAuthConfigured() },
       telegram: { configured: true },

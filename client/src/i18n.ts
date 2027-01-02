@@ -121,6 +121,11 @@ export const ui = {
     telegramRequestSending: 'Отправляем запрос в чат с ботом…',
     telegramRequestSent:
       'Бот отправил в личный чат кнопку выбора чата. Перейдите в чат с ботом, нажмите её и выберите канал или группу, затем нажмите «Проверить статус».',
+    repostErrorNotificationsSection: 'Уведомления об ошибках',
+    repostErrorNotificationsLabel:
+      'Отправлять ошибки репостов в чат с ботом',
+    repostErrorNotificationsHint:
+      'Бот пришлёт владельцу сообщества сообщение в личный чат, если публикацию или обновление репоста в VK или Telegram не удалось выполнить. При включении отправятся уже возникшие ошибки. Одинаковые ошибки не дублируются, пока направление не восстановится.',
     sharedQuotaHint: (
       openWeather: number,
       geocoder: number,

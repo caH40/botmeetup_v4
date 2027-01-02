@@ -10,6 +10,7 @@ import { VkSyncJobModel, type VkSyncJob } from '../models/VkSyncJob.js';
 import { VkTargetModel } from '../models/VkTarget.js';
 import { buildPublicUrl } from '../utils/url.js';
 import type { AnnouncementLean } from './announcementViews.js';
+import { notifyVkRepostError } from './repostErrorNotifications.js';
 import { getStorageObject } from './storage.js';
 import { buildVkAnnouncementText } from './vkAnnouncementText.js';
 import {
@@ -382,6 +383,10 @@ async function handleJobError(
     { _id: target._id },
     { $set: { lastError: message } }
   );
+
+  if (!canRetry) {
+    await notifyVkRepostError(target._id, message);
+  }
 }
 
 async function processVkJob(job: VkSyncJobLean): Promise<void> {
@@ -407,7 +412,7 @@ async function processVkJob(job: VkSyncJobLean): Promise<void> {
     );
     await VkTargetModel.updateOne(
       { _id: target._id },
-      { $set: { lastError: null } }
+      { $set: { lastError: null, lastNotifiedError: null } }
     );
   } catch (error) {
     await handleJobError(job, target, error);

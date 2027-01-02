@@ -24,6 +24,7 @@ const telegramTargetSchema = new Schema(
     username: { type: String, default: null },
     enabled: { type: Boolean, default: true },
     lastError: { type: String, default: null },
+    lastNotifiedError: { type: String, default: null },
     connectedAt: { type: Date, default: () => new Date() },
   },
   { timestamps: true }
